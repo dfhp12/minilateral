@@ -1,0 +1,1472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Atlas of Country Groupings</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400&family=EB+Garamond:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<style>
+  :root {
+    --bg: #FAF8F4;
+    --bg-panel: #F5F1EA;
+    --bg-card: #EFEBE2;
+    --text-primary: #2C2A26;
+    --text-secondary: #6B6456;
+    --text-muted: #9C8F80;
+    --accent: #779ECB;
+    --accent-light: #C5D8F0;
+    --accent-hover: #5B84B1;
+    --border: #DDD6CA;
+    --border-light: #EAE5DC;
+    --map-land: #E8E2D6;
+    --map-border: #C8BFAF;
+    --map-water: #EEF3F8;
+    --stripe-color: rgba(119,158,203,0.55);
+    --highlight: #779ECB;
+    --highlight-former: #C4A882;
+    --shadow: 0 2px 12px rgba(44,42,38,0.08);
+    --shadow-md: 0 4px 24px rgba(44,42,38,0.12);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'EB Garamond', Georgia, serif;
+    background: var(--bg);
+    color: var(--text-primary);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ── HEADER ── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 28px;
+    height: 56px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    z-index: 10;
+  }
+
+  .header-title {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: 1.35rem;
+    font-weight: 500;
+    letter-spacing: 0.03em;
+    color: var(--text-primary);
+  }
+
+  .header-title span {
+    font-weight: 300;
+    font-style: italic;
+    color: var(--text-secondary);
+  }
+
+  .header-meta {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-style: italic;
+  }
+
+  /* ── LAYOUT ── */
+  .app {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* ── LEFT PANEL ── */
+  .left-panel {
+    width: 300px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-panel);
+    border-right: 1px solid var(--border);
+    overflow: hidden;
+  }
+
+  .search-wrap {
+    padding: 16px 16px 12px;
+    border-bottom: 1px solid var(--border-light);
+  }
+
+  .search-input-wrap {
+    position: relative;
+  }
+
+  .search-input {
+    width: 100%;
+    padding: 9px 36px 9px 14px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    font-family: 'EB Garamond', Georgia, serif;
+    font-size: 0.95rem;
+    color: var(--text-primary);
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .search-input::placeholder { color: var(--text-muted); }
+  .search-input:focus { border-color: var(--accent); }
+
+  .search-icon {
+    position: absolute;
+    right: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-muted);
+    pointer-events: none;
+    font-size: 0.85rem;
+  }
+
+  /* Autocomplete */
+  .autocomplete-list {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    box-shadow: var(--shadow-md);
+    z-index: 100;
+    max-height: 240px;
+    overflow-y: auto;
+    display: none;
+  }
+
+  .autocomplete-list.visible { display: block; }
+
+  .autocomplete-item {
+    padding: 9px 14px;
+    cursor: pointer;
+    font-size: 0.9rem;
+    border-bottom: 1px solid var(--border-light);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: background 0.15s;
+  }
+
+  .autocomplete-item:last-child { border-bottom: none; }
+  .autocomplete-item:hover { background: var(--bg-card); }
+
+  .autocomplete-item .item-type {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    background: var(--bg-card);
+    padding: 1px 6px;
+    border-radius: 3px;
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+
+  /* Filters */
+  .filter-wrap {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border-light);
+  }
+
+  .filter-label {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+  }
+
+  .filter-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .chip {
+    padding: 3px 9px;
+    border-radius: 20px;
+    font-size: 0.72rem;
+    font-family: 'EB Garamond', Georgia, serif;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-secondary);
+    transition: all 0.15s;
+    white-space: nowrap;
+    user-select: none;
+  }
+
+  .chip.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: white;
+  }
+
+  .chip:hover:not(.active) { background: var(--bg-card); }
+
+  /* Groupings list */
+  .groupings-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 0;
+  }
+
+  .groupings-list::-webkit-scrollbar { width: 4px; }
+  .groupings-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .category-section { margin-bottom: 4px; }
+
+  .category-header {
+    padding: 8px 16px 4px;
+    font-size: 0.67rem;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--text-muted);
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-weight: 500;
+    position: sticky;
+    top: 0;
+    background: var(--bg-panel);
+    z-index: 1;
+  }
+
+  .grouping-item {
+    padding: 8px 16px;
+    cursor: pointer;
+    transition: background 0.15s;
+    border-left: 3px solid transparent;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .grouping-item:hover { background: var(--bg-card); }
+
+  .grouping-item.active {
+    background: var(--accent-light);
+    border-left-color: var(--accent);
+  }
+
+  .grouping-name {
+    font-size: 0.88rem;
+    font-weight: 500;
+    color: var(--text-primary);
+    line-height: 1.3;
+  }
+
+  .grouping-acronym {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-style: italic;
+  }
+
+  .grouping-count {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+  }
+
+  /* ── MAP ── */
+  .map-wrap {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    background: var(--map-water);
+  }
+
+  #map-svg {
+    width: 100%;
+    height: 100%;
+  }
+
+  .country-path {
+    fill: var(--map-land);
+    stroke: var(--map-border);
+    stroke-width: 0.5px;
+    cursor: pointer;
+    transition: fill 0.25s;
+  }
+
+  .country-path:hover { filter: brightness(0.93); }
+  .country-path.highlighted { fill: var(--highlight); }
+  .country-path.highlighted-former { fill: var(--highlight-former); }
+  .country-path.selected-country { fill: var(--accent); }
+
+  /* Stripe pattern for non-UN countries */
+  .country-path.striped-highlighted {
+    fill: url(#stripe-highlight);
+  }
+
+  .map-tooltip {
+    position: absolute;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 7px 12px;
+    font-size: 0.82rem;
+    color: var(--text-primary);
+    pointer-events: none;
+    box-shadow: var(--shadow);
+    opacity: 0;
+    transition: opacity 0.15s;
+    white-space: nowrap;
+    z-index: 20;
+  }
+
+  .map-tooltip.visible { opacity: 1; }
+
+  .map-controls {
+    position: absolute;
+    bottom: 20px;
+    right: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .map-btn {
+    width: 32px;
+    height: 32px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 1rem;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s;
+    box-shadow: var(--shadow);
+  }
+
+  .map-btn:hover { background: var(--bg-card); color: var(--text-primary); }
+
+  .map-legend {
+    position: absolute;
+    bottom: 20px;
+    left: 20px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 14px;
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+    box-shadow: var(--shadow);
+    display: none;
+  }
+
+  .map-legend.visible { display: block; }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 5px;
+  }
+
+  .legend-item:last-child { margin-bottom: 0; }
+
+  .legend-swatch {
+    width: 20px;
+    height: 12px;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+
+  /* ── RIGHT PANEL ── */
+  .right-panel {
+    width: 320px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-panel);
+    border-left: 1px solid var(--border);
+    overflow: hidden;
+  }
+
+  .detail-panel {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+  }
+
+  .detail-panel::-webkit-scrollbar { width: 4px; }
+  .detail-panel::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  /* Empty state */
+  .empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    text-align: center;
+    color: var(--text-muted);
+    gap: 12px;
+    padding: 40px;
+  }
+
+  .empty-state-icon {
+    font-size: 3rem;
+    opacity: 0.35;
+  }
+
+  .empty-state-title {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: 1.15rem;
+    font-weight: 400;
+    font-style: italic;
+    color: var(--text-secondary);
+  }
+
+  .empty-state-sub {
+    font-size: 0.82rem;
+    line-height: 1.6;
+    color: var(--text-muted);
+  }
+
+  /* Group detail */
+  .detail-header {
+    margin-bottom: 16px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border-light);
+  }
+
+  .detail-acronym {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--accent);
+    margin-bottom: 4px;
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-weight: 500;
+  }
+
+  .detail-name {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: 1.45rem;
+    font-weight: 500;
+    line-height: 1.25;
+    color: var(--text-primary);
+    margin-bottom: 6px;
+  }
+
+  .detail-meta {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    font-style: italic;
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .detail-badge {
+    padding: 2px 8px;
+    border-radius: 3px;
+    font-size: 0.68rem;
+    font-style: normal;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+
+  .badge-active { background: #D4EAD4; color: #3A7A3A; }
+  .badge-dissolved { background: #F0DED4; color: #7A4A3A; }
+
+  .detail-description {
+    font-size: 0.88rem;
+    line-height: 1.65;
+    color: var(--text-secondary);
+    margin-bottom: 16px;
+  }
+
+  .detail-links {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+
+  .detail-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 12px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    text-decoration: none;
+    background: var(--bg);
+    transition: all 0.15s;
+  }
+
+  .detail-link:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-light);
+  }
+
+  .members-section { margin-bottom: 20px; }
+
+  .section-title {
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--text-muted);
+    margin-bottom: 10px;
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-weight: 500;
+  }
+
+  .members-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .member-chip {
+    padding: 3px 9px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-size: 0.78rem;
+    cursor: pointer;
+    transition: all 0.15s;
+    color: var(--text-secondary);
+  }
+
+  .member-chip:hover {
+    background: var(--accent-light);
+    border-color: var(--accent);
+    color: var(--accent-hover);
+  }
+
+  .member-chip.non-un {
+    border-style: dashed;
+    font-style: italic;
+  }
+
+  /* Country detail */
+  .country-header {
+    margin-bottom: 16px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border-light);
+  }
+
+  .country-name {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: 1.55rem;
+    font-weight: 500;
+    color: var(--text-primary);
+    margin-bottom: 4px;
+  }
+
+  .country-status {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    font-style: italic;
+  }
+
+  .country-groups-category {
+    margin-bottom: 16px;
+  }
+
+  .country-group-item {
+    display: flex;
+    align-items: center;
+    padding: 7px 10px;
+    border-radius: 5px;
+    cursor: pointer;
+    transition: background 0.15s;
+    gap: 8px;
+    margin-bottom: 3px;
+  }
+
+  .country-group-item:hover { background: var(--bg-card); }
+
+  .country-group-name {
+    font-size: 0.87rem;
+    color: var(--text-primary);
+    flex: 1;
+  }
+
+  .country-group-acronym {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    font-style: italic;
+  }
+
+  .detail-verified {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    font-style: italic;
+    padding-top: 16px;
+    border-top: 1px solid var(--border-light);
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  /* Animations */
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .fade-in { animation: fadeIn 0.25s ease forwards; }
+
+
+  /* Credits */
+  .site-credit {
+    position: fixed;
+    right: 16px;
+    bottom: 8px;
+    z-index: 30;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    font-style: italic;
+    opacity: 0.78;
+    pointer-events: none;
+  }
+
+  /* No results */
+  .no-results {
+    padding: 20px 16px;
+    text-align: center;
+    color: var(--text-muted);
+    font-style: italic;
+    font-size: 0.85rem;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-title">MINILATERAL - Atlas of Country Groupings</div>
+  <div class="header-meta">86 groupings · 195 countries/entities · Last verified April 2026 · © @dfhp12</div>
+</header>
+
+<div class="app">
+
+  <!-- LEFT PANEL -->
+  <div class="left-panel">
+    <div class="search-wrap">
+      <div class="search-input-wrap">
+        <input class="search-input" id="searchInput" type="text" placeholder="Search countries or groupings…" autocomplete="off" />
+        <span class="search-icon">⌕</span>
+        <div class="autocomplete-list" id="autocompleteList"></div>
+      </div>
+    </div>
+
+    <div class="filter-wrap">
+      <div class="filter-label">Categories</div>
+      <div class="filter-chips" id="filterChips"></div>
+    </div>
+
+    <div class="groupings-list" id="groupingsList"></div>
+  </div>
+
+  <!-- MAP -->
+  <div class="map-wrap">
+    <svg id="map-svg"></svg>
+    <div class="map-tooltip" id="mapTooltip"></div>
+    <div class="map-controls">
+      <button class="map-btn" id="zoomIn" title="Zoom in">+</button>
+      <button class="map-btn" id="zoomOut" title="Zoom out">−</button>
+      <button class="map-btn" id="zoomReset" title="Reset">⊙</button>
+    </div>
+    <div class="map-legend" id="mapLegend">
+      <div class="legend-item">
+        <div class="legend-swatch" style="background:var(--highlight)"></div>
+        <span>Member state</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-swatch" style="background:var(--highlight-former)"></div>
+        <span>Former member</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-swatch" style="background: repeating-linear-gradient(45deg, var(--highlight) 0, var(--highlight) 2px, transparent 2px, transparent 6px)"></div>
+        <span>Member* (non-UN)</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div class="right-panel">
+    <div class="detail-panel" id="detailPanel">
+      <div class="empty-state" id="emptyState">
+        <div class="empty-state-icon">🌍</div>
+        <div class="empty-state-title">Select a grouping or country</div>
+        <div class="empty-state-sub">Click on a group from the list, or click any country on the map to explore its memberships.</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="site-credit">© Dali (@dfhp12)</div>
+
+<script>
+// ─────────────────────────────────────────────
+// DATA
+// ─────────────────────────────────────────────
+
+const CATEGORIES = {
+  "supranational_union": {
+    "label": "Supranational Unions",
+    "short": "Supra"
+  },
+  "international_organization": {
+    "label": "International Organizations",
+    "short": "Intl Org"
+  },
+  "intergovernmental_organization": {
+    "label": "Intergovernmental Organizations",
+    "short": "IGO"
+  },
+  "economic_integration": {
+    "label": "Economic Integration Bodies",
+    "short": "Economic"
+  },
+  "trade_agreement": {
+    "label": "Trade Agreements & Blocs",
+    "short": "Trade"
+  },
+  "customs_union": {
+    "label": "Customs Unions",
+    "short": "Customs"
+  },
+  "monetary_union": {
+    "label": "Monetary Unions",
+    "short": "Monetary"
+  },
+  "military_alliance": {
+    "label": "Military Alliances",
+    "short": "Military"
+  },
+  "intelligence_alliance": {
+    "label": "Intelligence Alliances",
+    "short": "Intel"
+  },
+  "intergovernmental_forum": {
+    "label": "Intergovernmental Forums",
+    "short": "Forums"
+  },
+  "interregional_forum": {
+    "label": "Interregional Forums",
+    "short": "Interregional"
+  },
+  "intergovernmental_initiative": {
+    "label": "Intergovernmental Initiatives",
+    "short": "Initiatives"
+  },
+  "treaty_system": {
+    "label": "Treaty Systems",
+    "short": "Treaties"
+  },
+  "technical_agency": {
+    "label": "Technical & Scientific Agencies",
+    "short": "Technical"
+  },
+  "technical_network": {
+    "label": "Technical Networks",
+    "short": "Networks"
+  },
+  "parliamentary_network": {
+    "label": "Parliamentary Networks",
+    "short": "Parliamentary"
+  },
+  "subnational_network": {
+    "label": "Subnational Networks",
+    "short": "Subnational"
+  },
+  "geographic_grouping": {
+    "label": "Geographic Groupings",
+    "short": "Geographic"
+  },
+  "analytical_grouping": {
+    "label": "Analytical Groupings",
+    "short": "Analytical"
+  },
+  "institutional_subgroup": {
+    "label": "Institutional Subgroups",
+    "short": "Subgroups"
+  },
+  "non_governmental_forum": {
+    "label": "Non-Governmental Forums",
+    "short": "NGO Forum"
+  }
+};
+
+// Non-UN member entities that need stripe treatment
+const NON_UN = new Set(['TW','XK','HK','EH']);
+// UN Observers (get asterisk but full shade)
+const UN_OBSERVERS = new Set(['PS','VA']);
+
+// Country name lookup (ISO alpha-2 → name)
+// Populated from TopoJSON properties
+const countryNames = {};
+const NON_COUNTRY_CODES = new Set(['EU']);
+const regionNameFormatter = (typeof Intl !== 'undefined' && Intl.DisplayNames) ? new Intl.DisplayNames(['en'], { type: 'region' }) : null;
+function getCountryDisplayName(iso) {
+  if (!iso) return '—';
+  if (countryNames[iso]) return countryNames[iso];
+  if (regionNameFormatter && /^[A-Z]{2}$/.test(iso) && !NON_COUNTRY_CODES.has(iso)) {
+    try {
+      const name = regionNameFormatter.of(iso);
+      if (name && name !== iso) return name;
+    } catch (e) {}
+  }
+  return iso;
+}
+
+// ─────────────────────────────────────────────
+// STATE
+// ─────────────────────────────────────────────
+let groupings = [];
+let activeFilters = new Set(Object.keys(CATEGORIES));
+let selectedGroup = null;
+let selectedCountry = null;
+let countryGroupMap = {}; // ISO → [grouping ids]
+let geoFeatures = [];
+let projection, pathGen, zoom, svg, g;
+
+// ─────────────────────────────────────────────
+// GROUPINGS DATA (inline)
+// ─────────────────────────────────────────────
+const GROUPINGS_DATA = [{"id":"apac","name":"Asia-Pacific","acronym":"APAC","category":"analytical_grouping","status":"active","founded":null,"website":null,"wikipedia":"https://en.wikipedia.org/wiki/Asia-Pacific","description":"An informal business and geographic region encompassing countries in and around the Pacific Ocean, commonly used in commerce and international relations. Boundaries vary by organization.","members":["AU","BD","BN","KH","CN","FJ","HK","IN","ID","JP","KR","LA","MY","MM","NZ","PK","PG","PH","SG","LK","TW","TH","TL","VN"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"analytical_grouping","themes":["business","geographic"],"legacy_category":"business_region"},{"id":"emea","name":"Europe, Middle East and Africa","acronym":"EMEA","category":"analytical_grouping","status":"active","founded":null,"website":null,"wikipedia":"https://en.wikipedia.org/wiki/EMEA","description":"An informal business region designation used by multinational corporations for markets across Europe, the Middle East, and Africa. Boundaries and included countries vary by organization.","members":["DZ","AO","BH","BJ","BW","BF","BI","CM","CV","CF","TD","KM","CD","CG","CI","DJ","EG","GQ","ER","SZ","ET","GA","GM","GH","GN","GW","KE","LS","LR","LY","MG","MW","ML","MR","MU","MA","MZ","NA","NE","NG","RW","ST","SN","SL","SO","ZA","SS","SD","TZ","TG","TN","UG","ZM","ZW","AT","BE","BG","HR","CY","CZ","DK","EE","FI","FR","DE","GR","HU","IE","IS","IT","LV","LT","LU","MT","MD","ME","NL","MK","NO","PL","PT","RO","SK","SI","ES","SE","CH","TR","UA","GB","AM","AZ","GE","IQ","IR","IL","JO","KW","LB","OM","QA","SA","SY","AE","YE"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"analytical_grouping","themes":["business","geographic"],"legacy_category":"business_region"},{"id":"mint","name":"MINT Economies","acronym":"MINT","category":"analytical_grouping","status":"active","founded":null,"website":null,"wikipedia":"https://en.wikipedia.org/wiki/MINT_(economics)","description":"An acronym coined by Fidelity Investments in 2011 for Mexico, Indonesia, Nigeria, and Turkey — four emerging economies identified for their demographic potential and geographic advantages.","members":["MX","ID","NG","TR"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"analytical_grouping","themes":["economic"],"legacy_category":"economic_classification"},{"id":"mena","name":"Middle East and North Africa","acronym":"MENA","category":"analytical_grouping","status":"active","founded":null,"website":null,"wikipedia":"https://en.wikipedia.org/wiki/MENA","description":"A regional designation for the Middle East and North Africa, commonly used in economics, media, and international relations. Covers approximately 21 countries and territories.","members":["DZ","BH","EG","IR","IQ","IL","JO","KW","LB","LY","MA","OM","PS","QA","SA","SY","TN","AE","YE"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"analytical_grouping","themes":["business","geographic"],"legacy_category":"business_region"},{"id":"n11","name":"Next Eleven","acronym":"N11","category":"analytical_grouping","status":"active","founded":null,"website":null,"wikipedia":"https://en.wikipedia.org/wiki/Next_Eleven","description":"Eleven countries identified by Goldman Sachs in 2005 with high potential to become the world's largest economies in the 21st century: Bangladesh, Egypt, Indonesia, Iran, Mexico, Nigeria, Pakistan, Philippines, South Korea, Turkey, and Vietnam.","members":["BD","EG","ID","IR","MX","NG","PK","PH","KR","TR","VN"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"analytical_grouping","themes":["economic"],"legacy_category":"economic_classification"},{"id":"sacu","name":"Southern African Customs Union","acronym":"SACU","type":"customs_union","themes":["economic","trade"],"status":"active","founded":1910,"website":"https://www.sacu.int","wikipedia":"https://en.wikipedia.org/wiki/Southern_African_Customs_Union","description":"A customs union among five Southern African states providing a common external tariff and revenue-sharing arrangement.","members":["BW","SZ","LS","NA","ZA"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"customs_union"},{"id":"caricom","name":"Caribbean Community","acronym":"CARICOM","category":"economic_integration","status":"active","founded":1973,"website":"https://caricom.org","wikipedia":"https://en.wikipedia.org/wiki/Caribbean_Community","description":"An organization of fifteen Caribbean nations and dependencies promoting economic integration, foreign policy coordination, and human and social development.","members":["AG","BS","BB","BZ","DM","GD","GY","HT","JM","KN","LC","VC","SR","TT"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"economic_integration","themes":["economic","political","development"],"legacy_category":"trade_bloc"},{"id":"comesa","name":"Common Market for Eastern and Southern Africa","acronym":"COMESA","type":"economic_integration","themes":["economic","trade"],"status":"active","founded":1994,"website":"https://www.comesa.int","wikipedia":"https://en.wikipedia.org/wiki/Common_Market_for_Eastern_and_Southern_Africa","description":"A regional economic community promoting trade and economic integration across Eastern and Southern Africa.","members":["BI","KM","CD","DJ","EG","SZ","ET","ER","KE","LY","MG","MW","MU","RW","SC","SO","SD","TN","UG","ZM","ZW"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"economic_integration"},{"id":"eac","name":"East African Community","acronym":"EAC","type":"economic_integration","themes":["economic","political","trade"],"status":"active","founded":2000,"website":"https://www.eac.int","wikipedia":"https://en.wikipedia.org/wiki/East_African_Community","description":"A regional intergovernmental organization pursuing customs union, common market, monetary union, and political federation among East African states.","members":["BI","CD","KE","RW","SO","SS","TZ","UG"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"economic_integration"},{"id":"ecowas","name":"Economic Community of West African States","acronym":"ECOWAS","category":"economic_integration","status":"active","founded":1975,"website":"https://www.ecowas.int","wikipedia":"https://en.wikipedia.org/wiki/Economic_Community_of_West_African_States","description":"A regional political and economic union of fifteen countries located in West Africa, covering an area of 5,112,903 km² and home to over 424 million people.","members":["BJ","BF","CV","CI","GM","GH","GN","GW","LR","ML","MR","NE","NG","SL","SN","TG"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"economic_integration","themes":["economic","political","security"],"legacy_category":"political_economic_union"},{"id":"eaeu","name":"Eurasian Economic Union","acronym":"EAEU","category":"economic_integration","status":"active","founded":2015,"website":"https://eaeunion.org","wikipedia":"https://en.wikipedia.org/wiki/Eurasian_Economic_Union","description":"An economic union of post-Soviet states featuring free movement of goods, capital, services and people, with a single market of 180 million.","members":["AM","BY","KZ","KG","RU"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"economic_integration","themes":["economic"],"legacy_category":"political_economic_union"},{"id":"aladi","name":"Latin American Integration Association","acronym":"ALADI","type":"economic_integration","themes":["economic","trade"],"status":"active","founded":1980,"website":"https://www.aladi.org","wikipedia":"https://en.wikipedia.org/wiki/Latin_American_Integration_Association","description":"A Latin American integration association promoting regional trade preferences and economic integration among member states.","members":["AR","BO","BR","CL","CO","CU","EC","MX","PA","PY","PE","UY","VE"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"economic_integration"},{"id":"mercosur","name":"Mercosur","acronym":"Mercosur","category":"economic_integration","status":"active","founded":1991,"website":"https://www.mercosur.int","wikipedia":"https://en.wikipedia.org/wiki/Mercosur","description":"A South American trade bloc and political forum. Full members are Argentina, Brazil, Paraguay, and Uruguay; Bolivia is in accession process.","members":["AR","BR","PY","UY"],"former_members":[],"observer_members":["BO","CL","CO","EC","GY","PE","SR"],"last_verified":"2026-04-27","type":"economic_integration","themes":["economic","trade","political"],"legacy_category":"political_economic_union"},{"id":"pacific_alliance","name":"Pacific Alliance","acronym":"PA","type":"economic_integration","themes":["economic","trade"],"status":"active","founded":2011,"website":"https://alianzapacifico.net","wikipedia":"https://en.wikipedia.org/wiki/Pacific_Alliance","description":"A Latin American integration initiative focused on free movement of goods, services, capital, and people, with a strong Asia-Pacific orientation.","members":["CL","CO","MX","PE"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"economic_integration"},{"id":"balkans","name":"Balkan States","acronym":"Balkans","category":"geographic_grouping","status":"active","founded":null,"website":null,"wikipedia":"https://en.wikipedia.org/wiki/Balkans","description":"A geopolitical and cultural region of southeastern Europe, comprising Albania, Bosnia and Herzegovina, Bulgaria, Croatia, Greece, Kosovo, Montenegro, North Macedonia, Romania, Serbia, and Slovenia.","members":["AL","BA","BG","HR","GR","ME","MK","RO","RS","SI"],"former_members":[],"observer_members":[],"note":"Kosovo has limited UN recognition; marked accordingly.","last_verified":"2026-04-27","type":"geographic_grouping","themes":["geographic"],"legacy_category":"geographic_regional"},{"id":"baltics","name":"Baltic States","acronym":"Baltics","category":"geographic_grouping","status":"active","founded":null,"website":null,"wikipedia":"https://en.wikipedia.org/wiki/Baltic_states","description":"Three sovereign states in Northern Europe on the eastern coast of the Baltic Sea: Estonia, Latvia, and Lithuania. All EU and NATO members since 2004.","members":["EE","LV","LT"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"geographic_grouping","themes":["geographic"],"legacy_category":"geographic_regional"},{"id":"latam","name":"Latin America","acronym":"LATAM","category":"geographic_grouping","status":"active","founded":null,"website":null,"wikipedia":"https://en.wikipedia.org/wiki/Latin_America","description":"A cultural and geographic region of the Americas where Romance languages (Spanish, Portuguese, French) are predominantly spoken, comprising 33 countries across North, Central, and South America.","members":["MX","GT","BZ","HN","SV","NI","CR","PA","CU","JM","HT","DO","TT","BB","LC","VC","GD","AG","DM","KN","CO","VE","GY","SR","EC","PE","BR","BO","PY","CL","AR","UY"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"geographic_grouping","themes":["geographic"],"legacy_category":"geographic_regional"},{"id":"nordic","name":"Nordic Council","acronym":"Nordic Council","category":"geographic_grouping","status":"active","founded":1952,"website":"https://www.norden.org","wikipedia":"https://en.wikipedia.org/wiki/Nordic_Council","description":"A parliamentary forum for cooperation between Nordic countries: Denmark, Finland, Iceland, Norway, and Sweden, plus autonomous territories Faroe Islands, Greenland, and Åland.","members":["DK","FI","IS","NO","SE"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"geographic_grouping","themes":["geographic"],"legacy_category":"geographic_regional"},{"id":"stans","name":"The Stans","acronym":"The Stans","category":"geographic_grouping","status":"active","founded":null,"website":null,"wikipedia":"https://en.wikipedia.org/wiki/Central_Asia","description":"The seven countries of Central Asia and South Asia whose names end in '-stan': Afghanistan, Kazakhstan, Kyrgyzstan, Pakistan, Tajikistan, Turkmenistan, and Uzbekistan.","members":["AF","KZ","KG","PK","TJ","TM","UZ"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"geographic_grouping","themes":["geographic"],"legacy_category":"geographic_regional"},{"id":"p5","name":"UN Security Council Permanent Members","acronym":"P5","category":"institutional_subgroup","status":"active","founded":1945,"website":"https://www.un.org/securitycouncil","wikipedia":"https://en.wikipedia.org/wiki/Permanent_members_of_the_United_Nations_Security_Council","description":"The five permanent members of the UN Security Council, each holding veto power: China, France, Russia, the United Kingdom, and the United States.","members":["CN","FR","RU","GB","US"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"institutional_subgroup","themes":["security","global_governance"],"legacy_category":"un_global_body"},{"id":"fiveeyes","name":"Five Eyes","acronym":"FVEY","category":"intelligence_alliance","status":"active","founded":1946,"website":"https://www.dni.gov","wikipedia":"https://en.wikipedia.org/wiki/Five_Eyes","description":"An anglophone intelligence alliance comprising Australia, Canada, New Zealand, the United Kingdom, and the United States, sharing signals intelligence under UKUSA Agreement.","members":["AU","CA","NZ","GB","US"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"intelligence_alliance","themes":["security","intelligence"],"legacy_category":"intergovernmental_forum"},{"id":"asean_plus_three","name":"ASEAN Plus Three","acronym":"ASEAN+3","type":"intergovernmental_forum","themes":["economic","political","financial"],"status":"active","founded":1997,"website":"https://asean.org","wikipedia":"https://en.wikipedia.org/wiki/ASEAN_Plus_Three","description":"A cooperation framework between ASEAN member states and China, Japan, and South Korea.","members":["BN","KH","ID","LA","MY","MM","PH","SG","TH","TL","VN","CN","JP","KR"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"intergovernmental_forum"},{"id":"arf","name":"ASEAN Regional Forum","acronym":"ARF","type":"intergovernmental_forum","themes":["security","political"],"status":"active","founded":1994,"website":"https://aseanregionalforum.asean.org","wikipedia":"https://en.wikipedia.org/wiki/ASEAN_Regional_Forum","description":"A security dialogue forum centered on the Asia-Pacific, led by ASEAN and involving major regional partners.","members":["AU","BD","BN","KH","CA","CN","EU","IN","ID","JP","KR","LA","MY","MM","MN","NZ","KP","PK","PG","PH","RU","SG","LK","TH","TL","US","VN"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"intergovernmental_forum"},{"id":"arctic_council","name":"Arctic Council","acronym":"Arctic Council","type":"intergovernmental_forum","themes":["environmental","development"],"status":"active","founded":1996,"website":"https://arctic-council.org","wikipedia":"https://en.wikipedia.org/wiki/Arctic_Council","description":"A high-level forum for Arctic states and Indigenous Permanent Participants on sustainable development and environmental protection in the Arctic.","members":["CA","DK","FI","IS","NO","RU","SE","US"],"former_members":[],"observer_members":["FR","DE","IT","JP","NL","CN","IN","KR","SG","ES","CH","GB","PL"],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"intergovernmental_forum"},{"id":"acd","name":"Asia Cooperation Dialogue","acronym":"ACD","type":"intergovernmental_forum","themes":["political","economic","development"],"status":"active","founded":2002,"website":"https://www.acd-dialogue.org","wikipedia":"https://en.wikipedia.org/wiki/Asia_Cooperation_Dialogue","description":"A continent-wide Asian cooperation forum intended to build dialogue and partnership across Asian subregions.","members":["AF","BH","BD","BT","BN","KH","CN","IN","ID","IR","JP","KZ","KR","KW","KG","LA","MY","MN","MM","NP","OM","PK","PS","PH","QA","RU","SA","SG","LK","TJ","TH","TR","AE","UZ","VN"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"intergovernmental_forum"},{"id":"asem","name":"Asia-Europe Meeting","acronym":"ASEM","type":"intergovernmental_forum","themes":["political","economic","cultural"],"status":"active","founded":1996,"website":"https://aseminfoboard.org","wikipedia":"https://en.wikipedia.org/wiki/Asia%E2%80%93Europe_Meeting","description":"An interregional dialogue process connecting Asian and European partners for political, economic, social, cultural, and educational cooperation.","members":["AU","AT","BD","BE","BN","BG","KH","CN","HR","CY","CZ","DK","EE","FI","FR","DE","GR","HU","IN","ID","IE","IT","JP","KZ","KR","LA","LV","LT","LU","MY","MT","MN","MM","NL","NZ","NO","PK","PH","PL","PT","RO","RU","SG","SK","SI","ES","SE","CH","TH","GB","VN"],"institutional_members":["EU","ASEAN_SECRETARIAT"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"intergovernmental_forum"},{"id":"apec","name":"Asia-Pacific Economic Cooperation","acronym":"APEC","type":"intergovernmental_forum","themes":["economic","trade"],"status":"active","founded":1989,"website":"https://www.apec.org","wikipedia":"https://en.wikipedia.org/wiki/Asia-Pacific_Economic_Cooperation","description":"A forum of Asia-Pacific economies promoting trade, investment, and economic cooperation.","members":["AU","BN","CA","CL","CN","HK","ID","JP","KR","MY","MX","NZ","PG","PE","PH","RU","SG","TW","TH","US","VN"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"intergovernmental_forum"},{"id":"brics","name":"BRICS","acronym":"BRICS","category":"intergovernmental_forum","status":"active","founded":2009,"website":"https://brics2024.ru","wikipedia":"https://en.wikipedia.org/wiki/BRICS","description":"A grouping of major emerging economies. Expanded in 2024 to include Egypt, Ethiopia, Iran, Indonesia, and the UAE alongside founding members Brazil, Russia, India, China, and South Africa.","members":["BR","RU","IN","CN","ZA","EG","ET","IR","ID","AE"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"intergovernmental_forum","themes":["economic","political"],"legacy_category":"intergovernmental_forum"},{"id":"commonwealth","name":"Commonwealth of Nations","acronym":"Commonwealth","category":"intergovernmental_forum","status":"active","founded":1931,"website":"https://thecommonwealth.org","wikipedia":"https://en.wikipedia.org/wiki/Commonwealth_of_Nations","description":"A political association of 56 member states, mostly former territories of the British Empire, promoting democracy, human rights, and sustainable development.","members":["AG","AU","BS","BD","BB","BZ","BW","BN","CM","CA","CY","DM","GH","GD","GY","IN","JM","KE","KI","LS","MW","MY","MV","MT","MU","MZ","NA","NZ","NG","PK","PG","RW","KN","LC","WS","SC","SL","SB","ZA","LK","SZ","TZ","TO","TT","TV","UG","GB","VU","ZM"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"intergovernmental_forum","themes":["political"],"legacy_category":"intergovernmental_forum"},{"id":"community_democracies","name":"Community of Democracies","acronym":"CoD","type":"intergovernmental_forum","themes":["political","democracy","human_rights"],"status":"active","founded":2000,"website":"https://community-democracies.org","wikipedia":"https://en.wikipedia.org/wiki/Community_of_Democracies","description":"A global intergovernmental coalition that supports democratic norms, institutions, and civil society.","members":["AR","CA","CL","CR","SV","EE","GE","GH","GT","HU","IN","ID","IT","JP","LT","MX","MN","MA","NO","PL","PT","RO","KR","SE","GB","US","UY"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"intergovernmental_forum"},{"id":"celac","name":"Community of Latin American and Caribbean States","acronym":"CELAC","type":"intergovernmental_forum","themes":["political","development"],"status":"active","founded":2010,"website":"https://celacinternational.org","wikipedia":"https://en.wikipedia.org/wiki/Community_of_Latin_American_and_Caribbean_States","description":"A regional forum for political dialogue and cooperation among Latin American and Caribbean states.","members":["AG","AR","BS","BB","BZ","BO","BR","CL","CO","CR","CU","DM","DO","EC","SV","GD","GT","GY","HT","HN","JM","MX","NI","PA","PY","PE","KN","LC","VC","SR","TT","UY","VE"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"intergovernmental_forum"},{"id":"cica","name":"Conference on Interaction and Confidence Building Measures in Asia","acronym":"CICA","type":"intergovernmental_forum","themes":["security","political"],"status":"active","founded":1992,"website":"https://www.s-cica.org","wikipedia":"https://en.wikipedia.org/wiki/Conference_on_Interaction_and_Confidence_Building_Measures_in_Asia","description":"A pan-Asian forum for dialogue and confidence-building measures related to peace, security, and cooperation.","members":["AF","AZ","BH","BD","KH","CN","EG","IN","IR","IQ","IL","JO","KZ","KR","KG","MN","PK","PS","QA","RU","LK","TJ","TH","TR","AE","UZ","VN"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"intergovernmental_forum"},{"id":"cti_cff","name":"Coral Triangle Initiative on Coral Reefs, Fisheries and Food Security","acronym":"CTI-CFF","type":"intergovernmental_forum","themes":["environmental","food_security","marine"],"status":"active","founded":2009,"website":"https://www.coraltriangleinitiative.org","wikipedia":"https://en.wikipedia.org/wiki/Coral_Triangle_Initiative","description":"A multilateral partnership to protect marine and coastal resources in the Coral Triangle while supporting fisheries and food security.","members":["ID","MY","PG","PH","SB","TL"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"intergovernmental_forum"},{"id":"cbss","name":"Council of the Baltic Sea States","acronym":"CBSS","type":"intergovernmental_forum","themes":["political","security","environmental","development"],"status":"active","founded":1992,"website":"https://cbss.org","wikipedia":"https://en.wikipedia.org/wiki/Council_of_the_Baltic_Sea_States","description":"A regional intergovernmental forum for cooperation among Baltic Sea states and the European Union.","members":["DK","EE","FI","DE","IS","LV","LT","NO","PL","SE"],"institutional_members":["EU"],"former_members":["RU"],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"intergovernmental_forum"},{"id":"eas","name":"East Asia Summit","acronym":"EAS","type":"intergovernmental_forum","themes":["political","security","economic"],"status":"active","founded":2005,"website":"https://asean.org/our-communities/asean-political-security-community/outward-looking-community/external-relations/east-asia-summit-eas/","wikipedia":"https://en.wikipedia.org/wiki/East_Asia_Summit","description":"A leaders-led forum for strategic dialogue and cooperation on political, security, and economic issues in the Indo-Pacific.","members":["AU","BN","KH","CN","IN","ID","JP","LA","MY","MM","NZ","PH","RU","SG","KR","TH","TL","US","VN"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"intergovernmental_forum"},{"id":"g7","name":"Group of Seven","acronym":"G7","category":"intergovernmental_forum","status":"active","founded":1975,"website":"https://www.g7italy.it","wikipedia":"https://en.wikipedia.org/wiki/G7","description":"An intergovernmental forum of seven of the world's largest advanced economies: Canada, France, Germany, Italy, Japan, the United Kingdom, and the United States.","members":["CA","FR","DE","IT","JP","GB","US"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"intergovernmental_forum","themes":["economic","political"],"legacy_category":"intergovernmental_forum"},{"id":"g20","name":"Group of Twenty","acronym":"G20","category":"intergovernmental_forum","status":"active","founded":1999,"website":"https://www.g20.org","wikipedia":"https://en.wikipedia.org/wiki/G20","description":"An intergovernmental forum comprising 19 sovereign countries plus the EU and the AU, representing the world's major economies. Accounts for approximately 85% of global GDP.","members":["AR","AU","BR","CA","CN","FR","DE","IN","ID","IT","JP","MX","RU","SA","ZA","KR","TR","GB","US"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"intergovernmental_forum","themes":["economic","global_governance"],"legacy_category":"intergovernmental_forum"},{"id":"iora","name":"Indian Ocean Rim Association","acronym":"IORA","type":"intergovernmental_forum","themes":["economic","maritime","development"],"status":"active","founded":1997,"website":"https://www.iora.int","wikipedia":"https://en.wikipedia.org/wiki/Indian_Ocean_Rim_Association","description":"An intergovernmental organization of Indian Ocean rim states promoting regional cooperation in trade, maritime safety, fisheries, disaster risk management, and blue economy.","members":["AU","BD","KM","FR","IN","ID","IR","KE","MG","MY","MV","MU","MZ","OM","SC","SG","SO","ZA","LK","TZ","TH","AE","YE"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"intergovernmental_forum"},{"id":"igad","name":"Intergovernmental Authority on Development","acronym":"IGAD","type":"intergovernmental_forum","themes":["development","security","environmental"],"status":"active","founded":1996,"website":"https://igad.int","wikipedia":"https://en.wikipedia.org/wiki/Intergovernmental_Authority_on_Development","description":"A regional organization in the Horn of Africa and Nile Valley working on development, drought resilience, peace, security, and regional integration.","members":["DJ","ET","KE","SO","SS","SD","UG"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"intergovernmental_forum"},{"id":"nam","name":"Non-Aligned Movement","acronym":"NAM","category":"intergovernmental_forum","status":"active","founded":1961,"website":"https://www.namegypt.org","wikipedia":"https://en.wikipedia.org/wiki/Non-Aligned_Movement","description":"A forum of 120 developing world states not formally aligned with or against any major power bloc, founded during the Cold War to resist pressure from both the US and USSR.","members":["AF","DZ","AG","AO","BS","BH","BD","BB","BZ","BJ","BT","BO","BW","BN","BF","BI","CV","KH","CM","CF","TD","CL","KM","CD","CG","CI","CU","DJ","DM","EC","EG","GQ","ER","ET","FJ","GA","GM","GH","GD","GT","GN","GW","GY","HT","HN","IN","ID","IR","IQ","JM","JO","KE","KW","LA","LB","LS","LR","LY","MG","MW","MY","MV","ML","MR","MU","MZ","MM","NA","NP","NI","NE","NG","OM","PK","PG","PY","PE","PH","QA","RW","KN","LC","VC","WS","ST","SA","SN","SC","SL","SO","ZA","LK","SD","SR","SY","TJ","TZ","TH","TL","TG","TT","TN","TM","UG","AE","UY","UZ","VU","VE","VN","YE","ZM","ZW"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"intergovernmental_forum","themes":["political"],"legacy_category":"cultural_linguistic"},{"id":"osce","name":"Organization for Security and Co-operation in Europe","acronym":"OSCE","type":"intergovernmental_forum","themes":["security","human_rights","democracy"],"status":"active","founded":1975,"website":"https://www.osce.org","wikipedia":"https://en.wikipedia.org/wiki/Organization_for_Security_and_Co-operation_in_Europe","description":"A regional security organization addressing politico-military, economic-environmental, and human-dimension security across Europe, North America, and Central Asia.","members":["AL","AD","AM","AT","AZ","BY","BE","BA","BG","CA","HR","CY","CZ","DK","EE","FI","FR","GE","DE","GR","VA","HU","IS","IE","IT","KZ","KG","LV","LI","LT","LU","MT","MD","MC","ME","NL","MK","NO","PL","PT","RO","RU","SM","RS","SK","SI","ES","SE","CH","TJ","TR","TM","UA","GB","US","UZ"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"intergovernmental_forum"},{"id":"quad","name":"Quadrilateral Security Dialogue","acronym":"Quad","category":"intergovernmental_forum","status":"active","founded":2007,"website":"https://www.whitehouse.gov/briefing-room/statements-releases/2023/05/20/quad-leaders-summit-statement/","wikipedia":"https://en.wikipedia.org/wiki/Quadrilateral_Security_Dialogue","description":"A strategic security dialogue between Australia, India, Japan, and the United States, focused on a free and open Indo-Pacific, infrastructure, and emerging technology.","members":["AU","IN","JP","US"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"intergovernmental_forum","themes":["security","strategic"],"legacy_category":"intergovernmental_forum"},{"id":"ufm","name":"Union for the Mediterranean","acronym":"UfM","type":"intergovernmental_forum","themes":["political","economic","development"],"status":"active","founded":2008,"website":"https://ufmsecretariat.org","wikipedia":"https://en.wikipedia.org/wiki/Union_for_the_Mediterranean","description":"An intergovernmental Euro-Mediterranean organization promoting regional cooperation and projects across the Mediterranean.","members":["AL","DZ","AT","BE","BA","BG","HR","CY","CZ","DK","EG","EE","FI","FR","DE","GR","HU","IE","IL","IT","JO","LV","LB","LT","LU","MT","MR","MC","ME","MA","NL","MK","PS","PL","PT","RO","SI","SK","ES","SE","TN","TR"],"institutional_members":["EU"],"former_members":["SY"],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"intergovernmental_forum"},{"id":"heart_borneo","name":"Heart of Borneo","acronym":"HoB","type":"intergovernmental_initiative","themes":["environmental","conservation"],"status":"active","founded":2007,"website":"https://wwf.panda.org/discover/knowledge_hub/where_we_work/borneo_forests/","wikipedia":"https://en.wikipedia.org/wiki/Heart_of_Borneo","description":"A trilateral conservation initiative by Brunei Darussalam, Indonesia, and Malaysia to protect the transboundary forests of Borneo.","members":["BN","ID","MY"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"intergovernmental_initiative"},{"id":"opec","name":"Organization of the Petroleum Exporting Countries","acronym":"OPEC","category":"intergovernmental_organization","status":"active","founded":1960,"website":"https://www.opec.org","wikipedia":"https://en.wikipedia.org/wiki/OPEC","description":"An intergovernmental organization of 12 oil-producing countries that collectively account for about 40% of global oil production and hold the majority of the world's proven oil reserves.","members":["DZ","GA","GN","EQ","IR","IQ","KW","LY","NG","CG","SA","AE","VE"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"intergovernmental_organization","themes":["energy","economic"],"legacy_category":"intergovernmental_forum"},{"id":"au","name":"African Union","acronym":"AU","category":"international_organization","status":"active","founded":2002,"website":"https://au.int","wikipedia":"https://en.wikipedia.org/wiki/African_Union","description":"A continental union consisting of 55 member states on the African continent, successor to the Organisation of African Unity.","members":["DZ","AO","BJ","BW","BF","BI","CV","CM","CF","TD","KM","CD","CG","CI","DJ","EG","GQ","ER","SZ","ET","GA","GM","GH","GN","GW","KE","LS","LR","LY","MG","MW","ML","MR","MU","MA","MZ","NA","NE","NG","RW","ST","SN","SL","SO","ZA","SS","SD","TZ","TG","TN","UG","ZM","ZW"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"international_organization","themes":["political","economic"],"legacy_category":"political_economic_union"},{"id":"arab_league","name":"Arab League","acronym":"Arab League","category":"international_organization","status":"active","founded":1945,"website":"https://www.leagueofarabstates.net","wikipedia":"https://en.wikipedia.org/wiki/Arab_League","description":"A regional organization of Arab countries in and around North Africa, the Horn of Africa, and Arabia, fostering political, economic, cultural, scientific, and social cooperation.","members":["DZ","BH","KM","DJ","EG","IQ","JO","KW","LB","LY","MR","MA","OM","PS","QA","SA","SO","SD","SY","TN","AE","YE"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"international_organization","themes":["cultural"],"legacy_category":"cultural_linguistic"},{"id":"amu","name":"Arab Maghreb Union","acronym":"AMU","type":"international_organization","themes":["political","economic"],"status":"inactive_or_limited","founded":1989,"website":"https://maghrebarabe.org","wikipedia":"https://en.wikipedia.org/wiki/Arab_Maghreb_Union","description":"A regional organization of Maghreb states intended to promote economic and political integration in North Africa, though cooperation has been limited.","members":["DZ","LY","MR","MA","TN"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"international_organization"},{"id":"asean","name":"Association of Southeast Asian Nations","acronym":"ASEAN","category":"international_organization","status":"active","founded":1967,"website":"https://asean.org","wikipedia":"https://en.wikipedia.org/wiki/ASEAN","description":"A regional intergovernmental organization comprising eleven Southeast Asian states, promoting intergovernmental cooperation and economic integration.","members":["BN","KH","ID","LA","MY","MM","PH","SG","TH","TL","VN"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"international_organization","themes":["political","economic"],"legacy_category":"political_economic_union"},{"id":"alba_tcp","name":"Bolivarian Alliance for the Peoples of Our America - Peoples’ Trade Treaty","acronym":"ALBA-TCP","type":"international_organization","themes":["political","economic","development"],"status":"active","founded":2004,"website":"https://www.albatcp.org","wikipedia":"https://en.wikipedia.org/wiki/ALBA","description":"A regional cooperation alliance in Latin America and the Caribbean emphasizing solidarity, social development, and alternative integration principles.","members":["AG","BO","CU","DM","GD","NI","KN","LC","VC","VE"],"former_members":["EC","HN"],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"international_organization"},{"id":"sica","name":"Central American Integration System","acronym":"SICA","type":"international_organization","themes":["political","economic","security","development"],"status":"active","founded":1991,"website":"https://www.sica.int","wikipedia":"https://en.wikipedia.org/wiki/Central_American_Integration_System","description":"The institutional framework for regional integration in Central America, covering political dialogue, economic integration, social development, and security cooperation.","members":["BZ","CR","DO","SV","GT","HN","NI","PA"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"international_organization"},{"id":"cis","name":"Commonwealth of Independent States","acronym":"CIS","type":"international_organization","themes":["political","economic","security"],"status":"active","founded":1991,"website":"https://cis.minsk.by","wikipedia":"https://en.wikipedia.org/wiki/Commonwealth_of_Independent_States","description":"A regional organization of post-Soviet states supporting cooperation in political, economic, humanitarian, and security fields.","members":["AM","AZ","BY","KZ","KG","RU","TJ","UZ"],"former_members":["GE","UA"],"observer_members":["TM"],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"international_organization"},{"id":"cplp","name":"Community of Portuguese Language Countries","acronym":"CPLP","category":"international_organization","status":"active","founded":1996,"website":"https://www.cplp.org","wikipedia":"https://en.wikipedia.org/wiki/Community_of_Portuguese_Language_Countries","description":"An international organization comprising nine Portuguese-speaking countries across four continents, fostering mutual cooperation in language preservation, education, and culture.","members":["AO","BR","CV","GW","GQ","MZ","PT","ST","TL"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"international_organization","themes":["cultural"],"legacy_category":"cultural_linguistic"},{"id":"council_europe","name":"Council of Europe","acronym":"CoE","type":"international_organization","themes":["human_rights","democracy","rule_of_law"],"status":"active","founded":1949,"website":"https://www.coe.int","wikipedia":"https://en.wikipedia.org/wiki/Council_of_Europe","description":"A European international organization focused on human rights, democracy, and the rule of law, including the European Convention on Human Rights system.","members":["AL","AD","AM","AT","AZ","BE","BA","BG","HR","CY","CZ","DK","EE","FI","FR","GE","DE","GR","HU","IS","IE","IT","LV","LI","LT","LU","MT","MD","MC","ME","NL","MK","NO","PL","PT","RO","SM","RS","SK","SI","ES","SE","CH","TR","UA","GB"],"former_members":["RU"],"observer_members":["CA","VA","JP","MX","US"],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"international_organization"},{"id":"eccas","name":"Economic Community of Central African States","acronym":"ECCAS","type":"international_organization","themes":["economic","political","security"],"status":"active","founded":1983,"website":"https://ceeac-eccas.org","wikipedia":"https://en.wikipedia.org/wiki/Economic_Community_of_Central_African_States","description":"A regional economic community for Central Africa promoting economic integration, political cooperation, peace, and security.","members":["AO","BI","CM","CF","TD","CG","CD","GQ","GA","RW","ST"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"international_organization"},{"id":"eco","name":"Economic Cooperation Organization","acronym":"ECO","type":"international_organization","themes":["economic","trade","development"],"status":"active","founded":1985,"website":"https://eco.int","wikipedia":"https://en.wikipedia.org/wiki/Economic_Cooperation_Organization","description":"A regional organization promoting economic, trade, transport, and development cooperation among West, Central, and South Asian states.","members":["AF","AZ","IR","KZ","KG","PK","TJ","TR","TM","UZ"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"international_organization"},{"id":"energy_community","name":"Energy Community","acronym":"EnC","type":"international_organization","themes":["energy","economic"],"status":"active","founded":2005,"website":"https://www.energy-community.org","wikipedia":"https://en.wikipedia.org/wiki/Energy_Community","description":"An international organization extending the EU internal energy market rules and principles to contracting parties in Southeast Europe and the Black Sea region.","members":["AL","BA","GE","XK","MD","ME","MK","RS","UA"],"institutional_members":["EU"],"former_members":[],"observer_members":["AM","NO","TR"],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"international_organization"},{"id":"gcc","name":"Gulf Cooperation Council","acronym":"GCC","category":"international_organization","status":"active","founded":1981,"website":"https://www.gcc-sg.org","wikipedia":"https://en.wikipedia.org/wiki/Gulf_Cooperation_Council","description":"A regional intergovernmental political and economic union of six Arab states of the Persian Gulf, promoting economic, security, and political coordination.","members":["BH","KW","OM","QA","SA","AE"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"international_organization","themes":["political","economic","security"],"legacy_category":"trade_bloc"},{"id":"francophonie","name":"Organisation Internationale de la Francophonie","acronym":"La Francophonie","category":"international_organization","status":"active","founded":1970,"website":"https://www.francophonie.org","wikipedia":"https://en.wikipedia.org/wiki/Organisation_internationale_de_la_Francophonie","description":"An international organization representing countries and regions where French is the mother tongue, official language, or customary language, with 88 member and observer states.","members":["BE","BJ","BF","BI","CV","CM","CA","CF","TD","KM","CD","CG","CI","DJ","DM","EG","FR","GA","GH","GN","GW","GR","HT","LB","LU","MG","ML","MA","MU","MR","MC","MD","NE","RW","RO","ST","SN","SC","TG","TN","VU","CH"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"international_organization","themes":["cultural"],"legacy_category":"cultural_linguistic"},{"id":"oecd","name":"Organisation for Economic Co-operation and Development","acronym":"OECD","category":"international_organization","status":"active","founded":1961,"website":"https://www.oecd.org","wikipedia":"https://en.wikipedia.org/wiki/OECD","description":"An intergovernmental organisation with 38 member countries, stimulating economic progress and world trade. Most members are high-income economies with a very high Human Development Index.","members":["AU","AT","BE","CA","CL","CO","CR","CZ","DK","EE","FI","FR","DE","GR","HU","IS","IE","IL","IT","JP","KR","LV","LT","LU","MX","NL","NZ","NO","PL","PT","SK","SI","ES","SE","CH","TR","GB","US"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"international_organization","themes":["economic","development"],"legacy_category":"un_global_body"},{"id":"oic","name":"Organisation of Islamic Cooperation","acronym":"OIC","category":"international_organization","status":"active","founded":1969,"website":"https://www.oic-oci.org","wikipedia":"https://en.wikipedia.org/wiki/Organisation_of_Islamic_Cooperation","description":"An international organization founded in 1969 with 57 member states, the collective voice of the Muslim world, promoting Muslim solidarity and cooperation in political, economic, and social affairs.","members":["AF","AL","DZ","AZ","BH","BD","BJ","BN","BF","CM","GN","GW","GY","ID","IR","IQ","JO","KZ","KW","KG","LB","LY","MY","MV","ML","MR","MA","MZ","NE","NG","OM","PK","PS","QA","SA","SN","SL","SO","SD","SR","SY","TJ","TG","TN","TR","TM","UG","AE","UZ","YE"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"international_organization","themes":["cultural"],"legacy_category":"cultural_linguistic"},{"id":"guam","name":"Organization for Democracy and Economic Development","acronym":"GUAM","type":"international_organization","themes":["political","economic","security"],"status":"active","founded":2001,"website":"https://guam-organization.org","wikipedia":"https://en.wikipedia.org/wiki/GUAM_Organization_for_Democracy_and_Economic_Development","description":"A regional organization of Georgia, Ukraine, Azerbaijan, and Moldova focused on democracy, economic development, and regional security cooperation.","members":["AZ","GE","MD","UA"],"former_members":["UZ"],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"international_organization"},{"id":"oas","name":"Organization of American States","acronym":"OAS","type":"international_organization","themes":["political","security","human_rights","development"],"status":"active","founded":1948,"website":"https://www.oas.org","wikipedia":"https://en.wikipedia.org/wiki/Organization_of_American_States","description":"A regional organization of states in the Americas promoting democracy, human rights, multidimensional security, and development.","members":["AG","AR","BS","BB","BZ","BO","BR","CA","CL","CO","CR","CU","DM","DO","EC","SV","GD","GT","GY","HT","HN","JM","MX","NI","PA","PY","PE","KN","LC","VC","SR","TT","US","UY","VE"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"international_organization"},{"id":"sco","name":"Shanghai Cooperation Organisation","acronym":"SCO","category":"international_organization","status":"active","founded":2001,"website":"https://eng.sectsco.org","wikipedia":"https://en.wikipedia.org/wiki/Shanghai_Cooperation_Organisation","description":"A Eurasian political, economic, international security, and defence organization, the world's largest regional organization by geographic scope and population.","members":["CN","IN","IR","KZ","KG","PK","RU","TJ","UZ","BY","MN"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"international_organization","themes":["security","economic","political"],"legacy_category":"intergovernmental_forum"},{"id":"saarc","name":"South Asian Association for Regional Cooperation","acronym":"SAARC","type":"international_organization","themes":["economic","development","political"],"status":"active","founded":1985,"website":"https://www.saarc-sec.org","wikipedia":"https://en.wikipedia.org/wiki/South_Asian_Association_for_Regional_Cooperation","description":"A regional organization for cooperation among South Asian states in economic, social, cultural, and development fields.","members":["AF","BD","BT","IN","MV","NP","PK","LK"],"former_members":[],"observer_members":["AU","CN","EU","IR","JP","KR","MU","MM","US"],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"international_organization"},{"id":"sadc","name":"Southern African Development Community","acronym":"SADC","type":"international_organization","themes":["economic","development","security"],"status":"active","founded":1992,"website":"https://www.sadc.int","wikipedia":"https://en.wikipedia.org/wiki/Southern_African_Development_Community","description":"A regional economic community promoting development, peace, security, and integration in Southern Africa.","members":["AO","BW","KM","CD","SZ","LS","MG","MW","MU","MZ","NA","SC","ZA","TZ","ZM","ZW"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"international_organization"},{"id":"unasur","name":"Union of South American Nations","acronym":"UNASUR","type":"international_organization","themes":["political","economic"],"status":"inactive","founded":2008,"website":"https://www.unasursg.org","wikipedia":"https://en.wikipedia.org/wiki/Union_of_South_American_Nations","description":"A South American intergovernmental union created to promote regional political, economic, and infrastructure integration; its operations have been largely suspended after multiple withdrawals.","members":["BO","GY","SR","VE"],"former_members":["AR","BR","CL","CO","EC","PY","PE","UY"],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"international_organization"},{"id":"un","name":"United Nations","acronym":"UN","category":"international_organization","status":"active","founded":1945,"website":"https://www.un.org","wikipedia":"https://en.wikipedia.org/wiki/United_Nations","description":"An intergovernmental organization with 193 member states, aiming to maintain international peace and security, develop friendly relations among nations, and promote social progress.","members":["AD","AE","AF","AG","AL","AM","AO","AR","AT","AU","AZ","BA","BB","BD","BE","BF","BG","BH","BI","BJ","BN","BO","BR","BS","BT","BW","BY","BZ","CA","CD","CF","CG","CH","CI","CL","CM","CN","CO","CR","CU","CV","CY","CZ","DE","DJ","DK","DM","DO","DZ","EC","EE","EG","ER","ES","ET","FI","FJ","FM","FR","GA","GB","GD","GE","GH","GM","GN","GQ","GR","GT","GW","GY","HN","HR","HT","HU","ID","IE","IL","IN","IQ","IR","IS","IT","JM","JO","JP","KE","KG","KH","KI","KM","KN","KP","KR","KW","KZ","LA","LB","LC","LI","LK","LR","LS","LT","LU","LV","LY","MA","MC","MD","ME","MG","MH","MK","ML","MM","MN","MR","MT","MU","MV","MW","MX","MY","MZ","NA","NE","NG","NI","NL","NO","NP","NR","NZ","OM","PA","PE","PG","PH","PK","PL","PT","PW","PY","QA","RO","RS","RU","RW","SA","SB","SC","SD","SE","SG","SI","SK","SL","SM","SN","SO","SR","SS","ST","SV","SY","SZ","TD","TG","TH","TJ","TL","TM","TN","TO","TR","TT","TV","TZ","UA","UG","US","UY","UZ","VC","VE","VN","VU","WS","YE","ZA","ZM","ZW"],"former_members":[],"observer_members":["PS","VA"],"last_verified":"2026-04-28","type":"international_organization","themes":["global_governance"],"legacy_category":"un_global_body"},{"id":"amed","name":"Asia-Middle East Dialogue","acronym":"AMED","type":"interregional_forum","themes":["political","economic","cultural"],"status":"inactive_or_unclear","founded":2005,"website":null,"wikipedia":"https://en.wikipedia.org/wiki/Asia%E2%80%93Middle_East_Dialogue","description":"A dialogue forum intended to enhance cooperation between Asian and Middle Eastern countries; current activity level requires verification.","members":["BH","BD","BN","KH","CN","EG","IN","ID","IR","IQ","JP","JO","KR","KW","LA","LB","MY","MM","OM","PK","PS","PH","QA","SA","SG","LK","SY","TH","AE","VN","YE"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"interregional_forum"},{"id":"fealac","name":"Forum for East Asia-Latin America Cooperation","acronym":"FEALAC","type":"interregional_forum","themes":["political","economic","development"],"status":"active","founded":1999,"website":"https://www.fealac.org","wikipedia":"https://en.wikipedia.org/wiki/Forum_for_East_Asia%E2%80%93Latin_America_Cooperation","description":"An interregional cooperation forum linking East Asia with Latin America to promote political dialogue, trade, investment, culture, and development cooperation.","members":["AR","AU","BO","BR","BN","KH","CL","CN","CO","CR","CU","DO","EC","SV","GT","ID","JP","KR","LA","MY","MX","MM","NZ","NI","PA","PY","PE","PH","SG","TH","UY","VN"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"interregional_forum"},{"id":"aukus","name":"AUKUS","acronym":"AUKUS","category":"military_alliance","status":"active","founded":2021,"website":"https://www.whitehouse.gov/aukus","wikipedia":"https://en.wikipedia.org/wiki/AUKUS","description":"A trilateral security pact between Australia, the United Kingdom, and the United States, focused on nuclear-powered submarines and advanced military capabilities.","members":["AU","GB","US"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"military_alliance","themes":["security"],"legacy_category":"military_alliance"},{"id":"csto","name":"Collective Security Treaty Organization","acronym":"CSTO","category":"military_alliance","status":"active","founded":2002,"website":"https://odkb-csto.org","wikipedia":"https://en.wikipedia.org/wiki/Collective_Security_Treaty_Organization","description":"An intergovernmental military alliance between Russia, Belarus, Armenia, Kazakhstan, Kyrgyzstan, and Tajikistan, functioning as a post-Soviet counterpart to NATO.","members":["AM","BY","KZ","KG","RU","TJ"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"military_alliance","themes":["security"],"legacy_category":"military_alliance"},{"id":"nato","name":"North Atlantic Treaty Organization","acronym":"NATO","category":"military_alliance","status":"active","founded":1949,"website":"https://www.nato.int","wikipedia":"https://en.wikipedia.org/wiki/NATO","description":"An intergovernmental military alliance of 32 member states from Europe and North America, constituting a system of collective defence.","members":["AL","BE","BG","CA","HR","CZ","DK","EE","FI","FR","DE","GR","HU","IS","IT","LV","LT","LU","ME","NL","MK","NO","PL","PT","RO","SK","SI","ES","SE","TR","GB","US"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"military_alliance","themes":["security"],"legacy_category":"military_alliance"},{"id":"cemac","name":"Central African Economic and Monetary Community","acronym":"CEMAC","type":"monetary_union","themes":["economic","monetary","trade"],"status":"active","founded":1994,"website":"https://cemac.int","wikipedia":"https://en.wikipedia.org/wiki/Economic_and_Monetary_Community_of_Central_Africa","description":"A Central African monetary and economic community sharing the Central African CFA franc and aiming to deepen regional integration.","members":["CM","CF","TD","CG","GQ","GA"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"monetary_union"},{"id":"uemoa","name":"West African Economic and Monetary Union","acronym":"UEMOA","type":"monetary_union","themes":["economic","monetary","trade"],"status":"active","founded":1994,"website":"https://www.uemoa.int","wikipedia":"https://en.wikipedia.org/wiki/West_African_Economic_and_Monetary_Union","description":"A West African monetary and economic union sharing the West African CFA franc and promoting economic integration.","members":["BJ","BF","CI","GW","ML","NE","SN","TG"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"monetary_union"},{"id":"appf","name":"Asia-Pacific Parliamentary Forum","acronym":"APPF","type":"parliamentary_network","themes":["political","economic","security"],"status":"active","founded":1993,"website":"https://appf.org.pe","wikipedia":"https://en.wikipedia.org/wiki/Asia-Pacific_Parliamentary_Forum","description":"A parliamentary forum for dialogue and cooperation among legislatures in the Asia-Pacific region.","members":["AU","BN","KH","CA","CL","CN","CO","CR","EC","FJ","ID","JP","KR","LA","MY","MX","FM","MN","NZ","PG","PE","PH","RU","SG","TH","US","VN"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"parliamentary_network"},{"id":"apa","name":"Asian Parliamentary Assembly","acronym":"APA","type":"parliamentary_network","themes":["political"],"status":"active","founded":2006,"website":"https://www.asianparliament.org","wikipedia":"https://en.wikipedia.org/wiki/Asian_Parliamentary_Assembly","description":"A parliamentary forum intended to strengthen cooperation and dialogue among Asian parliaments.","members":["AF","AZ","BH","BD","BT","KH","CN","CY","IN","ID","IR","IQ","JO","KZ","KW","KG","LA","LB","MY","MV","MN","NP","OM","PK","PS","PH","QA","RU","SA","SG","LK","SY","TJ","TH","TR","AE","UZ","VN","YE"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"parliamentary_network"},{"id":"parlacen","name":"Central American Parliament","acronym":"PARLACEN","type":"parliamentary_network","themes":["political"],"status":"active","founded":1991,"website":"https://parlacen.int","wikipedia":"https://en.wikipedia.org/wiki/Central_American_Parliament","description":"A regional parliamentary institution of the Central American integration process.","members":["DO","SV","GT","HN","NI","PA"],"former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"parliamentary_network"},{"id":"eu","name":"European Union","acronym":"EU","category":"supranational_union","status":"active","founded":1993,"website":"https://european-union.europa.eu","wikipedia":"https://en.wikipedia.org/wiki/European_Union","description":"A political and economic union of 27 member states located primarily in Europe, featuring a single market, common trade policy, and shared institutions.","members":["AT","BE","BG","HR","CY","CZ","DK","EE","FI","FR","DE","GR","HU","IE","IT","LV","LT","LU","MT","NL","PL","PT","RO","SK","SI","ES","SE"],"former_members":["GB"],"observer_members":[],"last_verified":"2026-04-27","type":"supranational_union","themes":["political","economic"],"legacy_category":"political_economic_union"},{"id":"cern","name":"European Organization for Nuclear Research","acronym":"CERN","type":"technical_agency","themes":["scientific"],"status":"active","founded":1954,"website":"https://home.cern","wikipedia":"https://en.wikipedia.org/wiki/CERN","description":"An intergovernmental research organization operating major particle physics laboratories and infrastructure, including the Large Hadron Collider.","members":["AT","BE","BG","CZ","DK","FI","FR","DE","GR","HU","IL","IT","NL","NO","PL","PT","RO","RS","SK","SI","ES","SE","CH","GB"],"former_members":[],"observer_members":["JP","RU","US","EU","UNESCO"],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"technical_agency"},{"id":"eureka","name":"Eureka Network","acronym":"EUREKA","type":"technical_network","themes":["scientific","innovation","economic"],"status":"active","founded":1985,"website":"https://www.eurekanetwork.org","wikipedia":"https://en.wikipedia.org/wiki/Eureka_(organisation)","description":"An intergovernmental network supporting market-oriented research, development, and innovation cooperation among companies and research institutions.","members":["AL","AT","BE","BA","BG","CA","CL","HR","CY","CZ","DK","EE","FI","FR","DE","GR","HU","IS","IE","IL","IT","LV","LT","LU","MT","MD","MC","ME","NL","MK","NO","PL","PT","RO","SM","RS","SG","SK","SI","ZA","KR","ES","SE","CH","TR","UA","GB"],"institutional_members":["EU"],"former_members":["RU","BY"],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"technical_network"},{"id":"cost","name":"European Cooperation in Science and Technology","acronym":"COST","type":"technical_network","themes":["scientific"],"status":"active","founded":1971,"website":"https://www.cost.eu","wikipedia":"https://en.wikipedia.org/wiki/European_Cooperation_in_Science_and_Technology","description":"A European funding and networking framework that supports researcher-led scientific cooperation across countries.","members":["AL","AT","BE","BA","BG","HR","CY","CZ","DK","EE","FI","FR","GE","DE","GR","HU","IS","IE","IT","LV","LT","LU","MT","MD","ME","NL","MK","NO","PL","PT","RO","RS","SK","SI","ES","SE","CH","TR","UA","GB"],"institutional_members":["EU"],"former_members":[],"observer_members":["IL","ZA"],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"technical_network"},{"id":"efta","name":"European Free Trade Association","acronym":"EFTA","type":"trade_agreement","themes":["economic","trade"],"status":"active","founded":1960,"website":"https://www.efta.int","wikipedia":"https://en.wikipedia.org/wiki/European_Free_Trade_Association","description":"An intergovernmental organization promoting free trade and economic integration among four European states outside the EU.","members":["IS","LI","NO","CH"],"former_members":["AT","DK","FI","PT","SE","GB"],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"trade_agreement"},{"id":"usmca","name":"United States-Mexico-Canada Agreement","acronym":"USMCA","category":"trade_agreement","status":"active","founded":2020,"website":"https://ustr.gov/trade-agreements/free-trade-agreements/united-states-mexico-canada-agreement","wikipedia":"https://en.wikipedia.org/wiki/United_States%E2%80%93Mexico%E2%80%93Canada_Agreement","description":"A free trade agreement between the United States, Mexico, and Canada, replacing NAFTA in 2020 with updated rules on digital trade, labor, and intellectual property.","members":["CA","MX","US"],"former_members":[],"observer_members":[],"last_verified":"2026-04-27","type":"trade_agreement","themes":["trade","economic"],"legacy_category":"trade_bloc"},{"id":"antarctic_treaty","name":"Antarctic Treaty System","acronym":"ATS","type":"treaty_system","themes":["scientific","environmental","security"],"status":"active","founded":1959,"website":"https://www.ats.aq","wikipedia":"https://en.wikipedia.org/wiki/Antarctic_Treaty_System","description":"A treaty regime reserving Antarctica for peaceful purposes and scientific cooperation, while managing territorial claim issues and environmental protection.","members":["AR","AU","BE","BR","BG","CL","CN","EC","FI","FR","DE","IN","IT","JP","KR","NL","NZ","NO","PE","PL","RU","ZA","ES","SE","UA","GB","US","UY"],"member_scope":"consultative_parties","former_members":[],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"treaty_system"},{"id":"energy_charter","name":"Energy Charter Treaty / Energy Charter Conference","acronym":"ECT","type":"treaty_system","themes":["energy","economic"],"status":"active","founded":1994,"website":"https://www.energycharter.org","wikipedia":"https://en.wikipedia.org/wiki/Energy_Charter_Treaty","description":"A multilateral framework for cooperation in the energy sector, including rules on energy trade, transit, investment, and dispute settlement.","members":["AF","AL","AM","AT","AZ","BA","BE","BG","HR","CY","CZ","DK","EE","FI","FR","GE","DE","GR","HU","IS","IE","JP","JO","KZ","KG","LV","LI","LT","LU","MT","MD","MN","ME","NL","MK","NO","PL","PT","RO","SK","SI","ES","SE","CH","TJ","TR","TM","UA","GB","UZ","YE"],"former_members":["RU"],"observer_members":[],"last_verified":"2026-04-28","verification_status":"draft_for_review","category":"treaty_system"}];
+
+// Hide any grouping without current members from the UI and map logic
+groupings = GROUPINGS_DATA.filter(g => Array.isArray(g.members) && g.members.length > 0);
+
+// ─────────────────────────────────────────────
+// BUILD COUNTRY → GROUPS MAP
+// ─────────────────────────────────────────────
+function buildCountryGroupMap() {
+  countryGroupMap = {};
+  const addMembership = (iso, groupId, type) => {
+    if (!iso || NON_COUNTRY_CODES.has(iso) || !/^[A-Z]{2}$/.test(iso)) return;
+    if (!countryGroupMap[iso]) countryGroupMap[iso] = [];
+    countryGroupMap[iso].push({ id: groupId, type });
+  };
+
+  groupings.forEach(g => {
+    (g.members || []).forEach(iso => addMembership(iso, g.id, 'member'));
+    (g.former_members || []).forEach(iso => addMembership(iso, g.id, 'former'));
+    (g.observer_members || []).forEach(iso => addMembership(iso, g.id, 'observer'));
+  });
+}
+
+
+// ─────────────────────────────────────────────
+// MAP INIT
+// ─────────────────────────────────────────────
+async function initMap() {
+  const mapSvg = document.getElementById('map-svg');
+  const rect = mapSvg.getBoundingClientRect();
+  const w = rect.width || 800;
+  const h = rect.height || 600;
+
+  svg = d3.select('#map-svg');
+
+  // Stripe patterns for non-UN highlighted
+  const defs = svg.append('defs');
+  defs.append('pattern')
+    .attr('id', 'stripe-highlight')
+    .attr('patternUnits', 'userSpaceOnUse')
+    .attr('width', 8).attr('height', 8)
+    .attr('patternTransform', 'rotate(45)')
+    .html('<rect width="4" height="8" fill="#779ECB" /><rect x="4" width="4" height="8" fill="#C5D8F0" />');
+
+  defs.append('pattern')
+    .attr('id', 'stripe-former')
+    .attr('patternUnits', 'userSpaceOnUse')
+    .attr('width', 8).attr('height', 8)
+    .attr('patternTransform', 'rotate(45)')
+    .html('<rect width="4" height="8" fill="#C4A882" /><rect x="4" width="4" height="8" fill="#E8D9C4" />');
+
+  projection = d3.geoNaturalEarth1()
+    .scale(w / 6.2)
+    .translate([w / 2, h / 2]);
+
+  pathGen = d3.geoPath().projection(projection);
+
+  zoom = d3.zoom()
+    .scaleExtent([0.8, 8])
+    .on('zoom', (e) => g.attr('transform', e.transform));
+
+  svg.call(zoom);
+  g = svg.append('g');
+
+  // Water background
+  g.append('rect')
+    .attr('x', -w * 2).attr('y', -h * 2)
+    .attr('width', w * 5).attr('height', h * 5)
+    .attr('fill', 'var(--map-water)');
+
+  // Load world topojson
+  try {
+    const world = await d3.json('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json');
+    geoFeatures = topojson.feature(world, world.objects.countries).features;
+
+    // Map numeric id → ISO alpha-2
+    const numericToISO = await d3.json('https://cdn.jsdelivr.net/npm/iso-3166-1-alpha-2@0.0.2/index.json').catch(() => null);
+    // Fallback: use a minimal inline map of numeric → alpha2
+    const ISO_NUMERIC = buildISONumericMap();
+
+    geoFeatures.forEach(f => {
+      const num = String(f.id).padStart(3, '0');
+      f.iso2 = ISO_NUMERIC[num] || null;
+    });
+
+    // Populate country names from our grouping data
+    geoFeatures.forEach(f => {
+      if (f.properties && f.properties.name) {
+        countryNames[f.iso2] = f.properties.name;
+      }
+    });
+
+    g.selectAll('.country-path')
+      .data(geoFeatures)
+      .enter()
+      .append('path')
+      .attr('class', 'country-path')
+      .attr('d', pathGen)
+      .attr('data-iso', d => d.iso2 || '')
+      .on('mousemove', onCountryMouseMove)
+      .on('mouseleave', onCountryMouseLeave)
+      .on('click', onCountryClick);
+
+    // Borders
+    g.append('path')
+      .datum(topojson.mesh(world, world.objects.countries, (a, b) => a !== b))
+      .attr('fill', 'none')
+      .attr('stroke', 'var(--map-border)')
+      .attr('stroke-width', '0.4px')
+      .attr('class', 'country-borders')
+      .attr('d', pathGen);
+
+    resizeMap();
+
+    renderGroupingsList();
+    buildFilterChips();
+    buildAutocomplete();
+
+  } catch(err) {
+    console.error('Map load error:', err);
+  }
+}
+
+
+function resizeMap() {
+  if (!svg || !g || !projection || !pathGen || !geoFeatures.length) return;
+
+  const mapWrap = document.querySelector('.map-wrap');
+  const width = mapWrap.clientWidth || 800;
+  const height = mapWrap.clientHeight || 600;
+
+  svg.attr('width', width).attr('height', height);
+
+  projection.fitExtent(
+    [[20, 20], [width - 20, height - 20]],
+    { type: 'FeatureCollection', features: geoFeatures }
+  );
+
+  g.selectAll('.country-path').attr('d', pathGen);
+  g.selectAll('.country-borders').attr('d', pathGen);
+
+  g.select('rect')
+    .attr('x', -width * 2)
+    .attr('y', -height * 2)
+    .attr('width', width * 5)
+    .attr('height', height * 5);
+}
+
+// Build a comprehensive ISO numeric → alpha2 map
+function buildISONumericMap() {
+  return {"004":"AF","008":"AL","012":"DZ","024":"AO","032":"AR","036":"AU","040":"AT","050":"BD","056":"BE","064":"BT","068":"BO","070":"BA","072":"BW","076":"BR","100":"BG","104":"MM","108":"BI","116":"KH","120":"CM","124":"CA","140":"CF","144":"LK","152":"CL","156":"CN","170":"CO","174":"KM","178":"CG","180":"CD","188":"CR","191":"HR","192":"CU","196":"CY","203":"CZ","204":"BJ","208":"DK","214":"DO","218":"EC","818":"EG","222":"SV","226":"GQ","231":"ET","232":"ER","233":"EE","238":"FK","242":"FJ","246":"FI","250":"FR","266":"GA","276":"DE","288":"GH","300":"GR","308":"GD","320":"GT","324":"GN","328":"GY","332":"HT","340":"HN","348":"HU","356":"IN","360":"ID","364":"IR","368":"IQ","372":"IE","376":"IL","380":"IT","388":"JM","392":"JP","400":"JO","398":"KZ","404":"KE","296":"KI","410":"KR","414":"KW","417":"KG","418":"LA","422":"LB","426":"LS","430":"LR","434":"LY","438":"LI","440":"LT","442":"LU","450":"MG","454":"MW","458":"MY","462":"MV","466":"ML","470":"MT","478":"MR","480":"MU","484":"MX","496":"MN","498":"MD","504":"MA","508":"MZ","516":"NA","524":"NP","528":"NL","540":"NC","554":"NZ","558":"NI","562":"NE","566":"NG","578":"NO","512":"OM","586":"PK","591":"PA","598":"PG","600":"PY","604":"PE","608":"PH","616":"PL","620":"PT","634":"QA","642":"RO","643":"RU","646":"RW","682":"SA","686":"SN","694":"SL","703":"SK","705":"SI","706":"SO","710":"ZA","716":"ZW","724":"ES","144":"LK","729":"SD","740":"SR","752":"SE","756":"CH","760":"SY","762":"TJ","764":"TH","768":"TG","780":"TT","788":"TN","792":"TR","795":"TM","800":"UG","804":"UA","784":"AE","826":"GB","840":"US","858":"UY","860":"UZ","862":"VE","704":"VN","887":"YE","894":"ZM","024":"AO","052":"BB","084":"BZ","144":"LK","659":"KN","662":"LC","670":"VC","882":"WS","090":"SB","776":"TO","798":"TV","520":"NR","585":"PW","583":"FM","584":"MH","688":"RS","008":"AL","020":"AD","662":"LC","670":"VC","010":"AQ","050":"BD","060":"BM","086":"IO","092":"VG","136":"KY","175":"YT","232":"ER","260":"TF","270":"GM","288":"GH","292":"GI","312":"GP","474":"MQ","492":"MC","508":"MZ","533":"AW","534":"SX","531":"CW","044":"BS","070":"BA","858":"UY","760":"SY","788":"TN","458":"MY","148":"TD","384":"CI","408":"KP","408":"KP","156":"CN","032":"AR","703":"SK","858":"UY","474":"MQ","218":"EC","480":"MU","410":"KR","434":"LY","454":"MW","566":"NG","524":"NP","516":"NA","528":"NL","702":"SG","694":"SL","706":"SO","740":"SR","222":"SV","762":"TJ","834":"TZ","764":"TH","768":"TG","776":"TO","780":"TT","788":"TN","792":"TR","795":"TM","800":"UG","804":"UA","784":"AE","826":"GB","840":"US","860":"UZ","862":"VE","704":"VN","887":"YE","894":"ZM","716":"ZW","450":"MG","466":"ML","478":"MR","504":"MA","508":"MZ","694":"SL","686":"SN","646":"RW","404":"KE","231":"ET","232":"ER","706":"SO","729":"SD","728":"SS","818":"EG","788":"TN","434":"LY","012":"DZ","504":"MA","266":"GA","024":"AO","180":"CD","178":"CG","140":"CF","120":"CM","174":"KM","108":"BI","800":"UG","834":"TZ","454":"MW","894":"ZM","716":"ZW","710":"ZA","072":"BW","516":"NA","748":"SZ","426":"LS","508":"MZ","454":"MW","620":"PT","192":"CU","170":"CO","068":"BO","604":"PE","218":"EC","600":"PY","858":"UY","032":"AR","076":"BR","152":"CL","591":"PA","340":"HN","222":"SV","320":"GT","484":"MX","188":"CR","558":"NI","044":"BS","052":"BB","388":"JM","214":"DO","332":"HT","214":"DO","084":"BZ","316":"GU","630":"PR","659":"KN","662":"LC","670":"VC","308":"GD","780":"TT","28":"AG","212":"DM","740":"SR","328":"GY","408":"KP","356":"IN","050":"BD","144":"LK","524":"NP","064":"BT","462":"MV","586":"PK","004":"AF","096":"BN","418":"LA","116":"KH","364":"IR","368":"IQ","760":"SY","422":"LB","400":"JO","512":"OM","634":"QA","682":"SA","414":"KW","048":"BH","792":"TR","376":"IL","682":"SA","800":"UG","156":"CN","704":"VN","608":"PH","702":"SG","764":"TH","104":"MM","360":"ID","032":"AR","276":"DE","380":"IT","348":"HU","442":"LU","724":"ES","040":"AT","056":"BE","191":"HR","196":"CY","203":"CZ","208":"DK","233":"EE","246":"FI","300":"GR","372":"IE","440":"LT","442":"LU","470":"MT","528":"NL","616":"PL","620":"PT","642":"RO","703":"SK","705":"SI","752":"SE","246":"FI","578":"NO","208":"DK","752":"SE","246":"FI","352":"IS","440":"LT","428":"LV","233":"EE","250":"FR","276":"DE","380":"IT","826":"GB","124":"CA","840":"US","392":"JP","100":"BG","191":"HR","300":"GR","348":"HU","528":"NL","616":"PL","642":"RO","703":"SK","705":"SI","250":"FR","276":"DE","380":"IT","826":"GB","724":"ES","036":"AU","554":"NZ","702":"SG","124":"CA","250":"FR","276":"DE","380":"IT","392":"JP","826":"GB","840":"US","858":"UY","156":"CN","356":"IN","076":"BR","643":"RU","710":"ZA","288":"GH","600":"PY","598":"PG","410":"KR","356":"IN","392":"JP","036":"AU","840":"US","036":"AU","124":"CA","554":"NZ","826":"GB","840":"US","036":"AU","124":"CA","554":"NZ","826":"GB","840":"US","348":"HU","440":"LT","428":"LV","233":"EE","616":"PL","703":"SK","203":"CZ","100":"BG","642":"RO","688":"RS","008":"AL","070":"BA","807":"MK","499":"ME","250":"FR","276":"DE","616":"PL","428":"LV","440":"LT","233":"EE","578":"NO","752":"SE","208":"DK","246":"FI","352":"IS","496":"MN","492":"MC","674":"SM","020":"AD","336":"VA","706":"SO","270":"GM","288":"GH","566":"NG","694":"SL","324":"GN","624":"GW","768":"TG","204":"BJ","562":"NE","466":"ML","854":"BF","384":"CI","430":"LR","478":"MR","132":"CV","174":"KM","678":"ST","624":"GW","450":"MG","454":"MW","508":"MZ","894":"ZM","716":"ZW","800":"UG","646":"RW","108":"BI","834":"TZ","404":"KE","231":"ET","706":"SO","729":"SD","728":"SS","012":"DZ","788":"TN","434":"LY","818":"EG","024":"AO","710":"ZA","072":"BW","516":"NA","748":"SZ","426":"LS","620":"PT","792":"TR","356":"IN","586":"PK","050":"BD","012":"DZ","818":"EG","364":"IR","368":"IQ","376":"IL","400":"JO","414":"KW","422":"LB","434":"LY","504":"MA","512":"OM","634":"QA","682":"SA","760":"SY","788":"TN","784":"AE","887":"YE","028":"AG","044":"BS","052":"BB","084":"BZ","212":"DM","308":"GD","624":"GW","328":"GY","332":"HT","388":"JM","659":"KN","662":"LC","670":"VC","740":"SR","780":"TT","096":"BN","116":"KH","360":"ID","418":"LA","458":"MY","104":"MM","608":"PH","702":"SG","764":"TH","626":"TL","704":"VN","036":"AU","050":"BD","096":"BN","116":"KH","156":"CN","242":"FJ","356":"IN","360":"ID","392":"JP","410":"KR","418":"LA","458":"MY","104":"MM","554":"NZ","586":"PK","598":"PG","608":"PH","702":"SG","144":"LK","764":"TH","626":"TL","704":"VN","352":"IS","048":"BH","818":"EG","364":"IR","368":"IQ","400":"JO","414":"KW","422":"LB","434":"LY","504":"MA","512":"OM","634":"QA","682":"SA","760":"SY","788":"TN","784":"AE","887":"YE","724":"ES","250":"FR","380":"IT","620":"PT","276":"DE","156":"CN","356":"IN","076":"BR","643":"RU","040":"AT","056":"BE","100":"BG","191":"HR","196":"CY","203":"CZ","208":"DK","233":"EE","246":"FI","250":"FR","276":"DE","300":"GR","348":"HU","372":"IE","380":"IT","428":"LV","440":"LT","442":"LU","470":"MT","528":"NL","616":"PL","620":"PT","642":"RO","703":"SK","705":"SI","724":"ES","752":"SE","826":"GB","840":"US","643":"RU","356":"IN","156":"CN","400":"JO","524":"NP","586":"PK","276":"DE","608":"PH","076":"BR","170":"CO","484":"MX","710":"ZA","410":"KR","792":"TR","036":"AU","356":"IN","392":"JP","840":"US","024":"AO","076":"BR","132":"CV","624":"GW","226":"GQ","508":"MZ","620":"PT","678":"ST","626":"TL","156":"CN","356":"IN","364":"IR","398":"KZ","417":"KG","586":"PK","643":"RU","762":"TJ","860":"UZ","112":"BY","496":"MN","156":"CN","170":"CO","356":"IN","360":"ID","380":"IT","392":"JP","484":"MX","643":"RU","682":"SA","710":"ZA","410":"KR","792":"TR","826":"GB","840":"US","032":"AR","036":"AU","076":"BR","124":"CA","156":"CN","250":"FR","276":"DE","356":"IN","360":"ID","380":"IT","392":"JP","484":"MX","643":"RU","682":"SA","710":"ZA","410":"KR","792":"TR","826":"GB","840":"US","076":"BR","643":"RU","356":"IN","156":"CN","710":"ZA","818":"EG","231":"ET","364":"IR","360":"ID","784":"AE","036":"AU","156":"CN","356":"IN","364":"IR","398":"KZ","417":"KG","586":"PK","643":"RU","762":"TJ","860":"UZ","112":"BY","496":"MN","012":"DZ","266":"GA","626":"TL","678":"ST","624":"GW","226":"GQ","178":"CG","368":"IQ","414":"KW","434":"LY","566":"NG","178":"CG","682":"SA","784":"AE","862":"VE","036":"AU","356":"IN","392":"JP","840":"US","348":"HU","398":"KZ","417":"KG","586":"PK","762":"TJ","795":"TM","860":"UZ","004":"AF","348":"HU","203":"CZ","616":"PL","703":"SK","100":"BG","642":"RO","233":"EE","428":"LV","440":"LT","688":"RS","008":"AL","070":"BA","807":"MK","499":"ME","270":"GM","566":"NG","288":"GH","694":"SL","324":"GN","624":"GW","768":"TG","204":"BJ","562":"NE","466":"ML","854":"BF","384":"CI","430":"LR","478":"MR","132":"CV","454":"MW","694":"SL","566":"NG","296":"KI","520":"NR","798":"TV","090":"SB","548":"VU","776":"TO","882":"WS","585":"PW","583":"FM","584":"MH","498":"MD","112":"BY","756":"CH","242":"FJ","548":"VU","090":"SB","484":"MX","360":"ID","566":"NG","792":"TR","050":"BD","818":"EG","360":"ID","364":"IR","484":"MX","566":"NG","586":"PK","608":"PH","410":"KR","792":"TR","704":"VN","484":"MX","360":"ID","566":"NG","792":"TR","050":"BD","818":"EG","360":"ID","364":"IR","484":"MX","566":"NG","586":"PK","608":"PH","410":"KR","792":"TR","704":"VN","036":"AU","040":"AT","056":"BE","124":"CA","152":"CL","170":"CO","188":"CR","203":"CZ","208":"DK","233":"EE","246":"FI","250":"FR","276":"DE","300":"GR","348":"HU","352":"IS","372":"IE","376":"IL","380":"IT","392":"JP","410":"KR","428":"LV","440":"LT","442":"LU","484":"MX","528":"NL","554":"NZ","578":"NO","616":"PL","620":"PT","703":"SK","705":"SI","724":"ES","752":"SE","756":"CH","792":"TR","826":"GB","840":"US"};
+}
+
+// ─────────────────────────────────────────────
+// FILTER CHIPS
+// ─────────────────────────────────────────────
+function buildFilterChips() {
+  const wrap = document.getElementById('filterChips');
+  // All chip
+  const allChip = document.createElement('div');
+  allChip.className = 'chip' + (activeFilters.size === Object.keys(CATEGORIES).length ? ' active' : '');
+  allChip.textContent = 'All';
+  allChip.dataset.cat = '__all__';
+  allChip.addEventListener('click', () => {
+    if (activeFilters.size === Object.keys(CATEGORIES).length) {
+      activeFilters.clear();
+    } else {
+      Object.keys(CATEGORIES).forEach(k => activeFilters.add(k));
+    }
+    updateChips();
+    renderGroupingsList();
+  });
+  wrap.appendChild(allChip);
+
+  Object.entries(CATEGORIES).forEach(([key, val]) => {
+    const chip = document.createElement('div');
+    chip.className = 'chip' + (activeFilters.has(key) ? ' active' : '');
+    chip.textContent = val.short;
+    chip.dataset.cat = key;
+    chip.addEventListener('click', () => {
+      if (activeFilters.has(key)) activeFilters.delete(key);
+      else activeFilters.add(key);
+      updateChips();
+      renderGroupingsList();
+    });
+    wrap.appendChild(chip);
+  });
+}
+
+function updateChips() {
+  document.querySelectorAll('.chip').forEach(chip => {
+    const cat = chip.dataset.cat;
+    if (cat === '__all__') {
+      chip.classList.toggle('active', activeFilters.size === Object.keys(CATEGORIES).length);
+    } else {
+      chip.classList.toggle('active', activeFilters.has(cat));
+    }
+  });
+}
+
+// ─────────────────────────────────────────────
+// GROUPINGS LIST
+// ─────────────────────────────────────────────
+function renderGroupingsList(query = '') {
+  const list = document.getElementById('groupingsList');
+  list.innerHTML = '';
+
+  const q = query.toLowerCase().trim();
+  const filtered = groupings.filter(g => {
+    if (!activeFilters.has(g.category)) return false;
+    if (q) {
+      return g.name.toLowerCase().includes(q) ||
+             g.acronym.toLowerCase().includes(q) ||
+             (g.description && g.description.toLowerCase().includes(q));
+    }
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    list.innerHTML = '<div class="no-results">No groupings match your search.</div>';
+    return;
+  }
+
+  // Group by category
+  const byCategory = {};
+  filtered.forEach(g => {
+    if (!byCategory[g.category]) byCategory[g.category] = [];
+    byCategory[g.category].push(g);
+  });
+
+  Object.entries(CATEGORIES).forEach(([catKey, catVal]) => {
+    if (!byCategory[catKey]) return;
+    const section = document.createElement('div');
+    section.className = 'category-section';
+    const header = document.createElement('div');
+    header.className = 'category-header';
+    header.textContent = catVal.label;
+    section.appendChild(header);
+
+    byCategory[catKey].forEach(grp => {
+      const item = document.createElement('div');
+      item.className = 'grouping-item' + (selectedGroup && selectedGroup.id === grp.id ? ' active' : '');
+      item.dataset.id = grp.id;
+      item.innerHTML = `
+        <div class="grouping-name">${grp.name}</div>
+        <div class="grouping-acronym">${grp.acronym !== grp.name ? grp.acronym + ' · ' : ''}${grp.members.length} member${grp.members.length !== 1 ? 's' : ''}</div>
+      `;
+      item.addEventListener('click', () => selectGroup(grp));
+      section.appendChild(item);
+    });
+
+    list.appendChild(section);
+  });
+}
+
+// ─────────────────────────────────────────────
+// AUTOCOMPLETE
+// ─────────────────────────────────────────────
+function buildAutocomplete() {
+  const input = document.getElementById('searchInput');
+  const list = document.getElementById('autocompleteList');
+
+  const countryOptionMap = new Map();
+
+  // 1) Countries available in the map geometry
+  geoFeatures.forEach(f => {
+    if (f.iso2 && f.properties && f.properties.name && !NON_COUNTRY_CODES.has(f.iso2)) {
+      countryNames[f.iso2] = f.properties.name;
+      countryOptionMap.set(f.iso2, { label: f.properties.name, iso: f.iso2, type: 'country' });
+    }
+  });
+
+  // 2) Fallback: every ISO code used in the groupings dataset
+  groupings.forEach(g => {
+    [...(g.members || []), ...(g.former_members || []), ...(g.observer_members || [])].forEach(iso => {
+      if (!iso || NON_COUNTRY_CODES.has(iso) || !/^[A-Z]{2}$/.test(iso)) return;
+      if (!countryOptionMap.has(iso)) {
+        countryOptionMap.set(iso, { label: getCountryDisplayName(iso), iso, type: 'country' });
+      }
+    });
+  });
+
+  const countryOptions = Array.from(countryOptionMap.values()).sort((a, b) => a.label.localeCompare(b.label));
+
+  const groupOptions = groupings.map(g => ({
+    label: g.name,
+    sublabel: g.acronym || g.name,
+    id: g.id,
+    type: 'group'
+  }));
+
+  input.addEventListener('input', () => {
+    const q = input.value.toLowerCase().trim();
+    if (!q) { list.classList.remove('visible'); return; }
+
+    const matches = [
+      ...groupOptions.filter(o => o.label.toLowerCase().includes(q) || (o.sublabel || '').toLowerCase().includes(q)).slice(0, 5),
+      ...countryOptions.filter(o => o.label.toLowerCase().includes(q) || o.iso.toLowerCase() === q).slice(0, 5)
+    ].slice(0, 8);
+
+    list.innerHTML = '';
+    if (matches.length === 0) { list.classList.remove('visible'); return; }
+
+    matches.forEach(m => {
+      const item = document.createElement('div');
+      item.className = 'autocomplete-item';
+      item.innerHTML = `<span>${m.label}${m.type === 'country' ? ` <em style="color:var(--text-muted);font-size:0.8em">${m.iso}</em>` : (m.sublabel !== m.label ? ` <em style="color:var(--text-muted);font-size:0.8em">${m.sublabel}</em>` : '')}</span><span class="item-type">${m.type === 'group' ? 'Group' : 'Country'}</span>`;
+      item.addEventListener('click', () => {
+        list.classList.remove('visible');
+        input.value = '';
+        if (m.type === 'group') {
+          const grp = groupings.find(g => g.id === m.id);
+          if (grp) selectGroup(grp);
+        } else {
+          selectCountryByISO(m.iso);
+        }
+      });
+      list.appendChild(item);
+    });
+    list.classList.add('visible');
+  });
+
+  document.addEventListener('click', e => {
+    if (!e.target.closest('.search-input-wrap')) list.classList.remove('visible');
+  });
+
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { list.classList.remove('visible'); input.value = ''; }
+  });
+}
+
+// ─────────────────────────────────────────────
+// MAP INTERACTIONS
+// ─────────────────────────────────────────────
+const tooltip = document.getElementById('mapTooltip');
+
+function onCountryMouseMove(e, d) {
+  const name = d.properties?.name || d.iso2 || '—';
+  const iso = d.iso2;
+  const groupCount = iso && countryGroupMap[iso] ? countryGroupMap[iso].filter(m => m.type === 'member').length : 0;
+  const nonUN = iso && NON_UN.has(iso);
+  const observer = iso && UN_OBSERVERS.has(iso);
+
+  tooltip.innerHTML = `<strong>${name}</strong>${nonUN ? '*' : observer ? ' (UN Observer)' : ''}${groupCount > 0 ? ` · ${groupCount} grouping${groupCount !== 1 ? 's' : ''}` : ''}`;
+  tooltip.classList.add('visible');
+
+  const mapRect = document.querySelector('.map-wrap').getBoundingClientRect();
+  let x = e.clientX - mapRect.left + 14;
+  let y = e.clientY - mapRect.top - 36;
+  if (x + 200 > mapRect.width) x = e.clientX - mapRect.left - 180;
+  tooltip.style.left = x + 'px';
+  tooltip.style.top = y + 'px';
+}
+
+function onCountryMouseLeave() {
+  tooltip.classList.remove('visible');
+}
+
+function onCountryClick(e, d) {
+  const iso = d.iso2;
+  if (!iso) return;
+  selectCountryByISO(iso, d.properties?.name);
+}
+
+function selectCountryByISO(iso, name) {
+  selectedGroup = null;
+  selectedCountry = iso;
+
+  // Update URL hash
+  history.replaceState(null, '', `#/country/${iso.toLowerCase()}`);
+
+  // Highlight map
+  d3.selectAll('.country-path')
+    .classed('highlighted', false)
+    .classed('highlighted-former', false)
+    .classed('striped-highlighted', false)
+    .classed('selected-country', false)
+    .attr('fill', null)
+    .style('fill', null);
+
+  d3.selectAll(`.country-path[data-iso="${iso}"]`)
+    .classed('selected-country', true);
+
+  // Clear grouping list selection
+  document.querySelectorAll('.grouping-item').forEach(el => el.classList.remove('active'));
+
+  // Show country detail
+  renderCountryDetail(iso, name);
+  document.getElementById('mapLegend').classList.remove('visible');
+}
+
+function selectGroup(grp) {
+  selectedGroup = grp;
+  selectedCountry = null;
+
+  history.replaceState(null, '', `#/group/${grp.id}`);
+
+  // Update list active state
+  document.querySelectorAll('.grouping-item').forEach(el => {
+    el.classList.toggle('active', el.dataset.id === grp.id);
+  });
+
+  // Scroll to item in list
+  const activeItem = document.querySelector(`.grouping-item[data-id="${grp.id}"]`);
+  if (activeItem) activeItem.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+
+  // Highlight map
+  const memberSet = new Set(grp.members || []);
+  const formerSet = new Set(grp.former_members || []);
+
+  d3.selectAll('.country-path')
+    .classed('highlighted', false)
+    .classed('highlighted-former', false)
+    .classed('striped-highlighted', false)
+    .classed('selected-country', false)
+    .style('fill', null);
+
+  d3.selectAll('.country-path').each(function(d) {
+    const iso = d.iso2;
+    if (!iso) return;
+    const el = d3.select(this);
+    if (memberSet.has(iso)) {
+      if (NON_UN.has(iso)) {
+        el.classed('striped-highlighted', true);
+      } else {
+        el.classed('highlighted', true);
+      }
+    } else if (formerSet.has(iso)) {
+      el.classed('highlighted-former', true);
+    }
+  });
+
+  document.getElementById('mapLegend').classList.toggle('visible',
+    grp.former_members?.length > 0 || grp.members?.some(m => NON_UN.has(m))
+  );
+
+  renderGroupDetail(grp);
+}
+
+// ─────────────────────────────────────────────
+// DETAIL PANELS
+// ─────────────────────────────────────────────
+function renderGroupDetail(grp) {
+  const panel = document.getElementById('detailPanel');
+  const catLabel = CATEGORIES[grp.category]?.label || grp.category;
+
+  const memberNames = (grp.members || []).map(iso => {
+    const name = getCountryDisplayName(iso);
+    const nonUN = NON_UN.has(iso);
+    const observer = UN_OBSERVERS.has(iso);
+    return `<span class="member-chip${nonUN ? ' non-un' : ''}" data-iso="${iso}" title="${nonUN ? name + '* (non-UN member)' : observer ? name + ' (UN Observer)' : name}">${name}${nonUN ? '*' : ''}</span>`;
+  }).join('');
+
+  const formerNames = (grp.former_members || []).map(iso => {
+    const name = getCountryDisplayName(iso);
+    return `<span class="member-chip" data-iso="${iso}" style="opacity:0.6">${name}</span>`;
+  }).join('');
+
+  const links = [];
+  if (grp.website) links.push(`<a href="${grp.website}" target="_blank" rel="noopener" class="detail-link">↗ Official Website</a>`);
+  if (grp.wikipedia) links.push(`<a href="${grp.wikipedia}" target="_blank" rel="noopener" class="detail-link">📖 Wikipedia</a>`);
+
+  panel.innerHTML = `
+    <div class="fade-in">
+      <div class="detail-header">
+        <div class="detail-acronym">${catLabel}</div>
+        <div class="detail-name">${grp.name}</div>
+        <div class="detail-meta">
+          <span class="detail-badge ${grp.status === 'active' ? 'badge-active' : 'badge-dissolved'}">${grp.status}</span>
+          ${grp.founded ? `<span>Est. ${grp.founded}</span>` : ''}
+          ${grp.themes?.length ? `<span>${grp.themes.join(', ')}</span>` : ''}
+          <span>${grp.members.length} member${grp.members.length !== 1 ? 's' : ''}</span>
+        </div>
+      </div>
+
+      <p class="detail-description">${grp.description}</p>
+
+      ${links.length ? `<div class="detail-links">${links.join('')}</div>` : ''}
+
+      <div class="members-section">
+        <div class="section-title">Member States</div>
+        <div class="members-grid">${memberNames}</div>
+      </div>
+
+      ${formerNames ? `
+      <div class="members-section">
+        <div class="section-title">Former Members</div>
+        <div class="members-grid">${formerNames}</div>
+      </div>` : ''}
+
+      <div class="detail-verified">Last verified: ${grp.last_verified}</div>
+    </div>
+  `;
+
+  // Member chip clicks → select country
+  panel.querySelectorAll('.member-chip[data-iso]').forEach(chip => {
+    chip.addEventListener('click', () => {
+      const iso = chip.dataset.iso;
+      const name = chip.textContent.replace('*','').trim();
+      selectCountryByISO(iso, name);
+    });
+  });
+}
+
+function renderCountryDetail(iso, nameOverride) {
+  const panel = document.getElementById('detailPanel');
+  const name = nameOverride || getCountryDisplayName(iso);
+  const memberships = countryGroupMap[iso] || [];
+
+  if (memberships.length === 0) {
+    panel.innerHTML = `
+      <div class="fade-in">
+        <div class="country-header">
+          <div class="country-name">${name}</div>
+          <div class="country-status">No tracked groupings found for this country.</div>
+        </div>
+      </div>`;
+    return;
+  }
+
+  // Group memberships by category
+  const byCategory = {};
+  memberships.forEach(m => {
+    const grp = groupings.find(g => g.id === m.id);
+    if (!grp) return;
+    if (!byCategory[grp.category]) byCategory[grp.category] = [];
+    byCategory[grp.category].push({ grp, type: m.type });
+  });
+
+  const nonUN = NON_UN.has(iso);
+  const observer = UN_OBSERVERS.has(iso);
+  let statusNote = '';
+  if (nonUN) statusNote = `<div class="country-status">* Non-UN member state</div>`;
+  else if (observer) statusNote = `<div class="country-status">UN Observer State</div>`;
+
+  const totalMember = memberships.filter(m => m.type === 'member').length;
+  const totalFormer = memberships.filter(m => m.type === 'former').length;
+
+  let html = `
+    <div class="fade-in">
+      <div class="country-header">
+        <div class="country-name">${name}${nonUN ? '*' : ''}</div>
+        ${statusNote}
+        <div class="country-status">${totalMember} active membership${totalMember !== 1 ? 's' : ''}${totalFormer > 0 ? ` · ${totalFormer} former` : ''}</div>
+      </div>
+  `;
+
+  Object.entries(CATEGORIES).forEach(([catKey, catVal]) => {
+    if (!byCategory[catKey]) return;
+    html += `<div class="country-groups-category">
+      <div class="section-title">${catVal.label}</div>`;
+    byCategory[catKey].forEach(({ grp, type }) => {
+      const opacity = type === 'former' ? 'opacity:0.55;' : '';
+      html += `<div class="country-group-item" data-gid="${grp.id}" style="${opacity}">
+        <div class="country-group-name">${grp.name}${type === 'former' ? ' <em style="font-size:0.75em;color:var(--text-muted)">(former)</em>' : ''}</div>
+        <div class="country-group-acronym">${grp.acronym !== grp.name ? grp.acronym : ''}</div>
+      </div>`;
+    });
+    html += `</div>`;
+  });
+
+  html += `<div class="detail-verified">Data last verified: April 2026</div></div>`;
+  panel.innerHTML = html;
+
+  panel.querySelectorAll('.country-group-item[data-gid]').forEach(item => {
+    item.addEventListener('click', () => {
+      const grp = groupings.find(g => g.id === item.dataset.gid);
+      if (grp) {
+        // Ensure the filter includes this category
+        if (!activeFilters.has(grp.category)) {
+          activeFilters.add(grp.category);
+          updateChips();
+          renderGroupingsList();
+        }
+        selectGroup(grp);
+      }
+    });
+  });
+}
+
+// ─────────────────────────────────────────────
+// ZOOM CONTROLS
+// ─────────────────────────────────────────────
+document.getElementById('zoomIn').addEventListener('click', () => {
+  svg.transition().duration(300).call(zoom.scaleBy, 1.5);
+});
+document.getElementById('zoomOut').addEventListener('click', () => {
+  svg.transition().duration(300).call(zoom.scaleBy, 0.67);
+});
+document.getElementById('zoomReset').addEventListener('click', () => {
+  svg.transition().duration(400).call(zoom.transform, d3.zoomIdentity);
+});
+
+// ─────────────────────────────────────────────
+// URL HASH ROUTING
+// ─────────────────────────────────────────────
+function handleHash() {
+  const hash = location.hash;
+  if (hash.startsWith('#/group/')) {
+    const id = hash.replace('#/group/','');
+    const grp = groupings.find(g => g.id === id);
+    if (grp) selectGroup(grp);
+  } else if (hash.startsWith('#/country/')) {
+    const iso = hash.replace('#/country/','').toUpperCase();
+    selectCountryByISO(iso);
+  }
+}
+
+// ─────────────────────────────────────────────
+// INIT
+// ─────────────────────────────────────────────
+buildCountryGroupMap();
+initMap().then(() => {
+  handleHash();
+});
+
+window.addEventListener('hashchange', handleHash);
+window.addEventListener('resize', resizeMap);
+
+if ('ResizeObserver' in window) {
+  new ResizeObserver(resizeMap).observe(document.querySelector('.map-wrap'));
+}
+</script>
+</body>
+</html>
